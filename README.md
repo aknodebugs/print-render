@@ -241,3 +241,13 @@ je Feature, Bounding-Box).
   Ende 0,05 mm über den Anfang hinaus (wie beim echten Druck, wo das Material zusammenfliesst).
 - Offen: PLA Silk wirkt im gleichmäßig grauen Studio noch zu matt (Metallglanz braucht etwas zum
   Spiegeln, z. B. Lichtstreifen) – wird mit den weiteren Moods angegangen.
+
+## Installation, Autostart, Updates
+- **Installieren** (lokal, nicht vom Netzlaufwerk): `powershell -ExecutionPolicy Bypass -File tools\install.ps1`
+  klont `github.com/aknodebugs/print-render` (privat) nach `%LOCALAPPDATA%\Programs\print-render`, kopiert/ladet die Assets
+  und legt Verknüpfungen an (`-Output <Ordner>` setzt den Ausgabeordner, `-AssetsFrom` kopiert vorhandene Assets).
+- **Autostart**: beim ersten Start schaltet sich der Windows-Autostart ein (Reiter *Automatik & Leistung* → abschaltbar).
+- **Leistung**: Standardmodus *load* – rendert immer, pausiert aber nach ~8 s, wenn andere Programme GPU (>35 %) oder
+  CPU (>60 %) belasten (eigene Blender-Last wird herausgerechnet), und setzt nach 30 s Ruhe fort.
+- **Updates**: bei jedem Start `git fetch`; neue Version wird per fast-forward eingespielt, sobald kein Render läuft, danach Neustart.
+  Entwicklung: Änderungen in diesem Ordner committen und pushen – die installierte Kopie zieht sie selbst.
