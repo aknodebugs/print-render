@@ -77,7 +77,7 @@ def _merge(base: dict, over: dict) -> dict:
 
 def load_config() -> dict:
     try:
-        return _merge(DEFAULT_CONFIG, json.loads(CONFIG_FILE.read_text(encoding="utf-8")))
+        return _merge(DEFAULT_CONFIG, json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig")))
     except Exception:
         return json.loads(json.dumps(DEFAULT_CONFIG))
 
