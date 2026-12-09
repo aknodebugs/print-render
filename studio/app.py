@@ -17,12 +17,13 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
                                QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QSpinBox,
-                               QSystemTrayIcon, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit,
+                               QScrollArea, QStackedWidget, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit,
                                QVBoxLayout, QWidget)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addon"))
-from studio import core, system, update  # noqa: E402
+from studio import core, system, theme, update  # noqa: E402
+from studio.dashboard import Dashboard  # noqa: E402
 
 PRESETS = core.ROOT / "presets"
 LAYOUTS = {"upright": "wie gedruckt", "lean": "angelehnt", "stacked": "aufgelegt", "beside": "daneben",
@@ -36,17 +37,8 @@ STATE_COLOURS = {"läuft": "#5BD16A", "pausiert": "#F2B33D", "fertig": "#9AA0A6"
                  "abgebrochen": "#7A7D85", "wartend": "#6FA8FF"}
 
 
-def _icon(colour="#7B3FE4") -> QIcon:
-    pm = QPixmap(64, 64)
-    pm.fill(Qt.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setBrush(QColor(colour))
-    p.setPen(Qt.NoPen)
-    for i in range(5):                                   # gestapelte Schichten
-        p.drawRoundedRect(10, 12 + i * 9, 44, 7, 3, 3)
-    p.end()
-    return QIcon(pm)
+def _icon() -> QIcon:
+    return theme.app_icon()
 
 
 def _filament_names() -> list[str]:
@@ -186,14 +178,76 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(_icon())
         self.resize(1180, 760)
         self.setAcceptDrops(True)
-        tabs = QTabWidget()
-        tabs.addTab(self._jobs_tab(), "Aufträge")
-        tabs.addTab(self._settings_tab(), "Render-Einstellungen")
-        tabs.addTab(self._auto_tab(), "Automatik && Leistung")
-        tabs.addTab(self._gallery_tab(), "Galerie")
-        tabs.addTab(self._log_tab(), "Protokoll")
-        tabs.currentChanged.connect(lambda i: self._fill_gallery() if tabs.tabText(i) == "Galerie" else None)
-        self.setCentralWidget(tabs)
+        self.dashboard = Dashboard(self)
+        pages = [("Übersicht", "Status und letzte Bilder", self.dashboard),
+                 ("Aufträge", "Warteschlange und Dateien", self._jobs_tab()),
+                 ("Render-Einstellungen", "Qualität, Looks, Formate", self._settings_tab()),
+                 ("Automatik && Leistung", "Wann gerendert wird, Autostart, Updates", self._auto_tab()),
+                 ("Galerie", "Fertige Bilder", self._gallery_tab()),
+                 ("Protokoll", "Was gerade passiert", self._log_tab())]
+        central = QWidget()
+        root = QHBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        side = QWidget()
+        side.setObjectName("sidebar")
+        side.setFixedWidth(230)
+        sv = QVBoxLayout(side)
+        sv.setContentsMargins(14, 18, 14, 14)
+        sv.setSpacing(4)
+        brand = QHBoxLayout()
+        logo = QLabel()
+        logo.setPixmap(theme.logo_pixmap(40))
+        bt = QVBoxLayout()
+        bt.setSpacing(0)
+        t1 = QLabel("print-render")
+        t1.setObjectName("brand")
+        t2 = QLabel("Studio")
+        t2.setObjectName("brandsub")
+        bt.addWidget(t1)
+        bt.addWidget(t2)
+        brand.addWidget(logo)
+        brand.addLayout(bt, 1)
+        sv.addLayout(brand)
+        sv.addSpacing(18)
+        self.stack = QStackedWidget()
+        self.nav: list[QPushButton] = []
+        for idx, (title, sub, page) in enumerate(pages):
+            btn = QPushButton(title)
+            btn.setObjectName("nav")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.clicked.connect(lambda _=False, i=idx: self._goto(i))
+            sv.addWidget(btn)
+            self.nav.append(btn)
+            holder = QWidget()
+            hv = QVBoxLayout(holder)
+            hv.setContentsMargins(32, 26, 32, 20)
+            hv.setSpacing(4)
+            ht = QLabel(title.replace("&&", "&"))
+            ht.setObjectName("pagetitle")
+            hs = QLabel(sub)
+            hs.setObjectName("pagesub")
+            hv.addWidget(ht)
+            hv.addWidget(hs)
+            hv.addSpacing(12)
+            if title in ("Render-Einstellungen", "Automatik && Leistung"):
+                sc = QScrollArea()
+                sc.setWidgetResizable(True)
+                sc.setWidget(page)
+                hv.addWidget(sc, 1)
+            else:
+                hv.addWidget(page, 1)
+            self.stack.addWidget(holder)
+        sv.addStretch(1)
+        self.ver_label = QLabel(f"Version {update.current_version()}")
+        self.ver_label.setObjectName("brandsub")
+        sv.addWidget(self.ver_label)
+        root.addWidget(side)
+        root.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
+        self.page_titles = [p[0] for p in pages]
+        self._goto(0)
         self.status = QLabel()
         self.statusBar().addWidget(self.status, 1)
         self.sysinfo = QLabel()
@@ -204,6 +258,13 @@ class MainWindow(QMainWindow):
         t.timeout.connect(self._tick)
         t.start(3000)
         self._refresh()
+
+    def _goto(self, i: int):
+        self.stack.setCurrentIndex(i)
+        for k, b in enumerate(self.nav):
+            b.setChecked(k == i)
+        if self.page_titles[i] == "Galerie":
+            self._fill_gallery()
 
     # ------------------------------------------------------------------ Aufträge
     def _jobs_tab(self):
@@ -217,6 +278,8 @@ class MainWindow(QMainWindow):
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["Datei", "Status", "Bilder", "Meldung", "Ordner"])
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setShowGrid(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.doubleClicked.connect(self._open_output)
@@ -588,6 +651,7 @@ class MainWindow(QMainWindow):
         r = self.runner
         self.status.setText(f"Dienst: {r.status}")
         self.pause_btn.setText("Fortsetzen" if r.user_paused else "Pause")
+        self.dashboard.refresh()
         with self.store.lock:
             jobs = list(self.store.jobs)
         sel_rows = {i.row() for i in self.table.selectedIndexes()}
@@ -603,7 +667,7 @@ class MainWindow(QMainWindow):
                 if it.text() != val:
                     it.setText(val)
                 if col == 1:
-                    it.setForeground(QColor(STATE_COLOURS.get(j.state, "#000")))
+                    it.setForeground(QColor(theme.STATE_COLOURS.get(j.state, "#FFFFFF")))
         self.table.resizeColumnToContents(0)
         for row in sel_rows:
             if row < len(jobs):
@@ -649,33 +713,7 @@ def _set_autostart(on: bool):
 # --------------------------------------------------------------------------- Dark Mode
 
 def apply_dark(app: QApplication):
-    from PySide6.QtGui import QPalette
-    app.setStyle("Fusion")
-    pal = QPalette()
-    c = {
-        QPalette.Window: "#1E1F22", QPalette.WindowText: "#E6E6E6", QPalette.Base: "#16171A",
-        QPalette.AlternateBase: "#222428", QPalette.ToolTipBase: "#2B2D31", QPalette.ToolTipText: "#E6E6E6",
-        QPalette.Text: "#E6E6E6", QPalette.Button: "#2B2D31", QPalette.ButtonText: "#E6E6E6",
-        QPalette.BrightText: "#FF5C5C", QPalette.Highlight: "#7B3FE4", QPalette.HighlightedText: "#FFFFFF",
-        QPalette.Link: "#A98BFF", QPalette.PlaceholderText: "#7A7D85",
-    }
-    for role, col in c.items():
-        pal.setColor(role, QColor(col))
-    for role in (QPalette.Text, QPalette.ButtonText, QPalette.WindowText):
-        pal.setColor(QPalette.Disabled, role, QColor("#6B6E75"))
-    app.setPalette(pal)
-    app.setStyleSheet("""
-        QToolTip { color: #E6E6E6; background: #2B2D31; border: 1px solid #3A3D43; }
-        QTabBar::tab { padding: 7px 14px; }
-        QTabBar::tab:selected { color: #FFFFFF; border-bottom: 2px solid #7B3FE4; }
-        QGroupBox { border: 1px solid #33363C; border-radius: 6px; margin-top: 12px; padding-top: 8px; }
-        QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #BFA8FF; }
-        QPushButton { padding: 6px 12px; border: 1px solid #3A3D43; border-radius: 5px; background: #2B2D31; }
-        QPushButton:hover { background: #34373D; }
-        QPushButton:pressed { background: #7B3FE4; }
-        QHeaderView::section { background: #26282C; color: #CFCFCF; padding: 4px; border: 0; border-right: 1px solid #33363C; }
-        QTableWidget { gridline-color: #2C2E33; }
-    """)
+    theme.apply(app)
 
 
 # --------------------------------------------------------------------------- Start

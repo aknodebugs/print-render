@@ -1,0 +1,316 @@
+"""Übersichtsseite: Status, aktuelles Bild, Warteschlange, Last der anderen Programme."""
+from __future__ import annotations
+
+import time
+from collections import deque
+from pathlib import Path
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy,
+                               QVBoxLayout, QWidget)
+
+from . import core, theme
+
+
+def card(title: str | None = None) -> tuple[QFrame, QVBoxLayout]:
+    f = QFrame()
+    f.setObjectName("card")
+    v = QVBoxLayout(f)
+    v.setContentsMargins(18, 14, 18, 16)
+    v.setSpacing(6)
+    if title:
+        t = QLabel(title.upper())
+        t.setObjectName("cardtitle")
+        v.addWidget(t)
+    return f, v
+
+
+class Sparkline(QWidget):
+    """Verlauf von zwei Messreihen (GPU, CPU durch andere Programme) mit Grenzlinie."""
+
+    def __init__(self):
+        super().__init__()
+        self.setMinimumHeight(120)
+        self.series: dict[str, deque] = {"gpu": deque(maxlen=120), "cpu": deque(maxlen=120)}
+        self.limit = 35.0
+
+    def push(self, gpu: float, cpu: float, limit: float):
+        self.series["gpu"].append(gpu)
+        self.series["cpu"].append(cpu)
+        self.limit = limit
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(2, 6, -2, -6)
+        p.setPen(QPen(QColor(theme.BORDER), 1))
+        for frac in (0.0, 0.5, 1.0):
+            y = r.bottom() - r.height() * frac
+            p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
+        ly = r.bottom() - r.height() * min(1.0, self.limit / 100.0)
+        pen = QPen(QColor(theme.WARN), 1, Qt.DashLine)
+        p.setPen(pen)
+        p.drawLine(QPointF(r.left(), ly), QPointF(r.right(), ly))
+        for name, col in (("cpu", theme.INFO), ("gpu", theme.ACCENT)):
+            pts = list(self.series[name])
+            if len(pts) < 2:
+                continue
+            step = r.width() / (self.series[name].maxlen - 1)
+            x0 = r.right() - step * (len(pts) - 1)
+            path = QPainterPath()
+            for i, v in enumerate(pts):
+                pt = QPointF(x0 + i * step, r.bottom() - r.height() * min(100.0, v) / 100.0)
+                path.moveTo(pt) if i == 0 else path.lineTo(pt)
+            c = QColor(col)
+            p.setPen(QPen(c, 2))
+            p.drawPath(path)
+            fill = QPainterPath(path)
+            fill.lineTo(QPointF(x0 + (len(pts) - 1) * step, r.bottom()))
+            fill.lineTo(QPointF(x0, r.bottom()))
+            g = QLinearGradient(0, r.top(), 0, r.bottom())
+            c.setAlpha(60)
+            g.setColorAt(0, c)
+            c.setAlpha(0)
+            g.setColorAt(1, c)
+            p.fillPath(fill, g)
+        p.end()
+
+
+class ImageCard(QLabel):
+    """Bild mit abgerundeten Ecken, füllt die Fläche (Ausschnitt statt Verzerrung)."""
+
+    def __init__(self, min_h=260):
+        super().__init__()
+        self._pm: QPixmap | None = None
+        self.setMinimumHeight(min_h)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.path = ""
+
+    def load(self, path: str | None):
+        if path == self.path:
+            return
+        self.path = path or ""
+        self._pm = None
+        if path:
+            img = QImage(path)
+            if not img.isNull():
+                self._pm = QPixmap.fromImage(img.scaledToWidth(min(img.width(), 1400), Qt.SmoothTransformation))
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        r = QRectF(self.rect())
+        clip = QPainterPath()
+        clip.addRoundedRect(r, 12, 12)
+        p.setClipPath(clip)
+        p.fillRect(r, QColor(theme.SURFACE))
+        if self._pm is None:
+            p.setPen(QColor(theme.MUTED))
+            p.drawText(r, Qt.AlignCenter, "Noch kein Bild")
+        else:
+            s = max(r.width() / self._pm.width(), r.height() / self._pm.height())
+            w, h = self._pm.width() * s, self._pm.height() * s
+            p.drawPixmap(QRectF(r.center().x() - w / 2, r.center().y() - h / 2, w, h), self._pm,
+                         QRectF(self._pm.rect()))
+        p.end()
+
+
+class Stat(QFrame):
+    def __init__(self, title: str):
+        super().__init__()
+        self.setObjectName("card")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(18, 14, 18, 14)
+        v.setSpacing(2)
+        t = QLabel(title.upper())
+        t.setObjectName("cardtitle")
+        self.value = QLabel("–")
+        self.value.setObjectName("big")
+        self.sub = QLabel("")
+        self.sub.setObjectName("muted")
+        v.addWidget(t)
+        v.addWidget(self.value)
+        v.addWidget(self.sub)
+
+    def set(self, value: str, sub: str = "", colour: str | None = None):
+        self.value.setText(value)
+        self.sub.setText(sub)
+        self.value.setStyleSheet(f"color: {colour};" if colour else "")
+
+
+class Dashboard(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self._recent: list[str] = []
+        self._recent_t = 0.0
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(16)
+
+        # --- Hero: Status + aktuelles Bild
+        hero, hv = card()
+        hv.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        left = QVBoxLayout()
+        left.setContentsMargins(24, 22, 18, 20)
+        left.setSpacing(8)
+        self.dot = QLabel("●")
+        self.state = QLabel("Bereit")
+        self.state.setObjectName("big")
+        h = QHBoxLayout()
+        h.addWidget(self.dot)
+        h.addWidget(self.state, 1)
+        left.addLayout(h)
+        self.file = QLabel("")
+        self.file.setStyleSheet("font-size: 15px; font-weight: 600;")
+        self.file.setWordWrap(True)
+        self.msg = QLabel("")
+        self.msg.setObjectName("muted")
+        self.msg.setWordWrap(True)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 0)
+        self.bar.setFixedHeight(10)
+        self.why = QLabel("")
+        self.why.setObjectName("chip")
+        left.addWidget(self.file)
+        left.addWidget(self.msg)
+        left.addSpacing(6)
+        left.addWidget(self.bar)
+        left.addWidget(self.why, alignment=Qt.AlignLeft)
+        left.addStretch(1)
+        btns = QHBoxLayout()
+        self.b_pause = QPushButton("Pause")
+        self.b_pause.clicked.connect(win._toggle_pause)
+        self.b_now = QPushButton("Jetzt rendern")
+        self.b_now.setObjectName("primary")
+        self.b_now.clicked.connect(win._force)
+        self.b_add = QPushButton("Datei hinzufügen …")
+        self.b_add.clicked.connect(win._add_files)
+        for b in (self.b_now, self.b_pause, self.b_add):
+            btns.addWidget(b)
+        btns.addStretch(1)
+        left.addLayout(btns)
+        lw = QWidget()
+        lw.setLayout(left)
+        lw.setMinimumWidth(380)
+        self.hero_img = ImageCard(300)
+        row.addWidget(lw, 5)
+        pad = QVBoxLayout()
+        pad.setContentsMargins(0, 12, 12, 12)
+        pad.addWidget(self.hero_img)
+        pw = QWidget()
+        pw.setLayout(pad)
+        row.addWidget(pw, 6)
+        hv.addLayout(row)
+        root.addWidget(hero)
+
+        # --- Kennzahlen
+        grid = QGridLayout()
+        grid.setSpacing(14)
+        self.s_queue = Stat("Warteschlange")
+        self.s_done = Stat("Fertig")
+        self.s_gpu = Stat("GPU durch andere")
+        self.s_cpu = Stat("CPU durch andere")
+        for i, s in enumerate((self.s_queue, self.s_done, self.s_gpu, self.s_cpu)):
+            grid.addWidget(s, 0, i)
+        root.addLayout(grid)
+
+        # --- Verlauf + zuletzt gerendert
+        lower = QHBoxLayout()
+        lower.setSpacing(14)
+        c1, v1 = card("Last durch andere Programme (die letzten Minuten)")
+        self.spark = Sparkline()
+        v1.addWidget(self.spark)
+        leg = QLabel(f'<span style="color:{theme.ACCENT}">●</span> GPU &nbsp; '
+                     f'<span style="color:{theme.INFO}">●</span> CPU &nbsp; '
+                     f'<span style="color:{theme.WARN}">- - -</span> Pausengrenze (GPU)')
+        leg.setObjectName("muted")
+        v1.addWidget(leg)
+        c2, v2 = card("Zuletzt gerendert")
+        thumbs = QHBoxLayout()
+        thumbs.setSpacing(8)
+        self.thumbs = [ImageCard(90) for _ in range(3)]
+        for t in self.thumbs:
+            thumbs.addWidget(t)
+        v2.addLayout(thumbs)
+        lower.addWidget(c1, 3)
+        lower.addWidget(c2, 4)
+        root.addLayout(lower)
+        root.addStretch(1)
+
+    # ------------------------------------------------------------------ Daten
+    def _recent_images(self, n=4) -> list[str]:
+        if time.time() - self._recent_t < 12:
+            return self._recent
+        self._recent_t = time.time()
+        found: list[tuple[float, str]] = []
+        cfg = self.win.cfg
+        with self.win.store.lock:
+            jobs = list(self.win.store.jobs)
+        seen = set()
+        for j in reversed(jobs[-12:]):
+            d = core.output_dir_for(cfg, j)
+            if d in seen or not d.is_dir():
+                continue
+            seen.add(d)
+            try:
+                for sub in d.iterdir():
+                    if sub.is_dir() and sub.name != "slice" and "_v1_alt" not in sub.name:
+                        for f in sub.glob("*.png"):
+                            if "_9x16" not in f.name and not f.name.lower().startswith(("sheet", "contact", "uebersicht", "overview")):
+                                found.append((f.stat().st_mtime, str(f)))
+            except OSError:
+                continue
+            if len(found) >= 40:
+                break
+        found.sort(reverse=True)
+        self._recent = [p for _, p in found[:n]]
+        return self._recent
+
+    def refresh(self):
+        w = self.win
+        r = w.runner
+        with w.store.lock:
+            jobs = list(w.store.jobs)
+        waiting = sum(1 for j in jobs if j.state == "wartend")
+        done = sum(1 for j in jobs if j.state == "fertig")
+        images = sum(j.images for j in jobs)
+        job = r.job
+        if job and r.paused_since:
+            colour, text = theme.WARN, "Pausiert"
+        elif job:
+            colour, text = theme.OK, "Rendert"
+        elif waiting:
+            colour, text = theme.INFO, "Wartet"
+        else:
+            colour, text = theme.MUTED, "Bereit"
+        self.dot.setStyleSheet(f"color: {colour}; font-size: 20px;")
+        self.state.setText(text)
+        self.file.setText(job.name if job else (f"{waiting} Auftrag/Aufträge in der Warteschlange" if waiting
+                                               else "Keine offenen Aufträge"))
+        self.msg.setText((job.message if job else "") or "Lege STEP-Dateien in einen überwachten Ordner "
+                         "oder ziehe sie in dieses Fenster.")
+        self.bar.setRange(0, 0 if (job and not r.paused_since) else 1)
+        self.bar.setValue(0)
+        self.why.setText(r.status.split(": ", 1)[-1] if ":" in r.status else r.status)
+        self.b_pause.setText("Fortsetzen" if r.user_paused else "Pause")
+        self.s_queue.set(str(waiting), "wartend")
+        self.s_done.set(str(done), f"{images} Bilder")
+        g = r.gate
+        lim = w.cfg["power"]["pause_gpu_percent"]
+        gpu = g.gpu_others or 0.0
+        self.s_gpu.set(f"{gpu:.0f} %", f"Pause ab {lim} %", theme.WARN if gpu > lim else None)
+        lim_c = w.cfg["power"]["pause_cpu_percent"]
+        self.s_cpu.set(f"{g.cpu_others:.0f} %", f"Pause ab {lim_c} %", theme.WARN if g.cpu_others > lim_c else None)
+        self.spark.push(gpu, g.cpu_others, lim)
+        imgs = self._recent_images()
+        if imgs:
+            self.hero_img.load(imgs[0])
+            for t, path in zip(self.thumbs, imgs[1:] + [None] * 3):
+                t.load(path)
