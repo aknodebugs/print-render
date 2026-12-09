@@ -20,19 +20,6 @@
     "wall_distance": 0.5,
     "decor": [
       {
-        "type": "monitor",
-        "pos": [
-          0.02,
-          0.4
-        ],
-        "width": 0.7,
-        "screen": [
-          "accent1",
-          "accent2"
-        ],
-        "strength": 2.5
-      },
-      {
         "type": "led",
         "pos": [
           0.0,

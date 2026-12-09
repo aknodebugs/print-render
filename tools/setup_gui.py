@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Qt, Signal
-from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                                QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget, QPlainTextEdit)
 
 HERE = Path(__file__).resolve().parent
@@ -89,6 +89,7 @@ class Worker(QThread):
         cfg = json.loads(cf.read_text(encoding="utf-8-sig")) if cf.exists() else {}
         cfg["output"] = o["output"]
         cfg.setdefault("power", {})
+        cfg.setdefault("render", {})["mood"] = o["mood"]
         cf.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
         pyw = str(Path(py).with_name("pythonw.exe"))
         app = str(d / "studio" / "app.pyw")
@@ -115,7 +116,7 @@ class Wizard(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("print-render Studio – Setup")
-        self.resize(640, 520)
+        self.resize(640, 580)
         if theme:
             self.setWindowIcon(theme.app_icon())
         v = QVBoxLayout(self)
@@ -191,6 +192,12 @@ class Wizard(QWidget):
         self.e_out = self._pick(l, "Ausgabeordner für die Bilder", default_out if Path(default_out).parent.exists()
                                 else str(Path.home() / "Pictures" / "print-render"))
         self.e_assets = self._pick(l, "Vorhandene Assets (optional, spart den Download)", "")
+        l.addWidget(QLabel("Raum / Stimmung der Bilder"))
+        self.c_mood = QComboBox()
+        for key, name in (("gaming", "Gaming-Raum (LED-Licht, dunkler Schreibtisch)"), ("desk", "Schreibtisch (Holz, Tageslicht)"),
+                          ("workbench", "Werkbank"), ("cozy", "Gemütlich"), ("dark", "Dunkel"), ("studio", "Fotostudio (neutral)")):
+            self.c_mood.addItem(name, key)
+        l.addWidget(self.c_mood)
         l.addSpacing(8)
         self.c_auto = QCheckBox("Mit Windows starten (immer rendern, im Hintergrund)")
         self.c_desk = QCheckBox("Desktop-Verknüpfung")
@@ -244,7 +251,7 @@ class Wizard(QWidget):
 
     def _start(self):
         self.opt = {"dir": self.e_dir.text().strip(), "output": self.e_out.text().strip(),
-                    "assets": self.e_assets.text().strip(), "autostart": self.c_auto.isChecked(),
+                    "assets": self.e_assets.text().strip(), "mood": self.c_mood.currentData(), "autostart": self.c_auto.isChecked(),
                     "desktop": self.c_desk.isChecked(), "startmenu": self.c_menu.isChecked()}
         self._go(2)
         self.w = Worker(self.opt)
