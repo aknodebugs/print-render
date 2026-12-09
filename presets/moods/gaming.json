@@ -5,7 +5,8 @@
   "exposure": -0.35,
   "look": "AgX - Medium High Contrast",
   "dof": {
-    "fstop": 5.6
+    "fstop": 2.8,
+    "max_blur_px": 14.0
   },
   "accent": [
     "#9B30FF",
@@ -52,25 +53,6 @@
         "length": 1.6,
         "colour": "accent2",
         "strength": 40
-      },
-      {
-        "type": "model",
-        "id": "potted_plant_04",
-        "pos": [
-          -0.1,
-          0.38
-        ],
-        "rot": 10
-      },
-      {
-        "type": "model",
-        "id": "binder_notebook",
-        "only": "closed",
-        "pos": [
-          0.22,
-          0.22
-        ],
-        "rot": 12
       }
     ]
   },
@@ -158,8 +140,12 @@
     "elevation_deg": 6.0,
     "lens": 0.12,
     "margin": 0.1,
-    "exposure_ev": 0.12,
-    "light_deg": 10.0
+    "exposure_ev": 0.3,
+    "light_deg": 22.0,
+    "light_gain": 0.25,
+    "hue_deg": 16.0,
+    "warmth": 0.12,
+    "fstop": 1.0
   },
   "part_lights": [
     {

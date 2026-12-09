@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import numpy as np
 
-DEFAULTS = {"bloom": 0.16, "bloom_threshold": 0.80, "bloom_radius": 0.006, "vignette": 0.10,
-            "aberration_px": 0.7, "grain": 0.009, "seed": 7}
+DEFAULTS = {"bloom": 0.16, "bloom_threshold": 0.80, "bloom_radius": 0.006, "vignette": 0.0,
+            "aberration_px": 0.0, "grain": 0.0, "seed": 7}
 
 
 def _blur(a: np.ndarray, r: int, passes: int = 3) -> np.ndarray:

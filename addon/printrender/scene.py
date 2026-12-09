@@ -213,7 +213,7 @@ def view_camera(view: View, objs, lo, hi, lens_mm, aspect, seam_target=None, mar
     return fit_camera(f"cam_{view.key}", lo, hi, d, lens_mm, aspect, margin)
 
 
-def set_dof(cam, lo: Vector, hi: Vector, mood: dict, res_x: int, enabled=True):
+def set_dof(cam, lo: Vector, hi: Vector, mood: dict, res_x: int, enabled=True, extra_stops: float = 0.0):
     """Schärfentiefe wie beim Produktfotografen: Fokus knapp vor der Teilmitte, Blende so weit
     geschlossen, dass das ganze Teil scharf ist (Unschärfekreis <= max_blur_px an Vorder- und
     Hinterkante, Standard 1 px: das Teil ist knackscharf), aber nicht weiter als nötig – der Hintergrund bleibt weich.
@@ -233,7 +233,8 @@ def set_dof(cam, lo: Vector, hi: Vector, mood: dict, res_x: int, enabled=True):
     for d in (near, far):
         need = max(need, f * f * abs(d - s) / (coc * d * max(s - f, 1e-6)))
     cam.data.dof.focus_distance = s
-    cam.data.dof.aperture_fstop = float(min(22.0, max(dof.get("fstop", 5.6), need)))
+    base = dof.get("fstop", 5.6) * (2.0 ** (extra_stops / 2.0))      # Blendenstufen -> f-Zahl
+    cam.data.dof.aperture_fstop = float(min(22.0, max(base, need)))
 
 
 # --------------------------------------------------------------------------- Variation
@@ -245,6 +246,10 @@ VARIATION = {           # Standard; im Mood unter "variation" änderbar, {"enabl
     "margin": 0.06,         # ± relativer Rand
     "exposure_ev": 0.15,    # ± Belichtung
     "light_deg": 12.0,      # ± Drehung des Lichtaufbaus
+    "light_gain": 0.18,     # ± relative Lichtstärke (alle Lichter)
+    "hue_deg": 14.0,        # ± Farbtonverschiebung der farbigen Lichter (RGB-Akzente)
+    "warmth": 0.10,         # ± Weissabgleich der weissen Lichter (warm/kalt)
+    "fstop": 0.9,           # + zusätzliche Blendenstufen (nur weiter schliessen, nie offener als f/2.8)
 }
 
 
@@ -256,7 +261,37 @@ def variation(mood: dict, key: str) -> dict:
         return {k: 0.0 for k in VARIATION}
     rng = np.random.default_rng(zlib.crc32(key.encode("utf-8")))
     # Dreiecksverteilung: meist kleine, selten die volle Abweichung
-    return {k: float(cfg[k] * rng.triangular(-1, 0, 1)) for k in VARIATION}
+    out = {k: float(cfg[k] * rng.triangular(-1, 0, 1)) for k in VARIATION}
+    out["fstop"] = abs(out["fstop"])
+    return out
+
+
+def vary_lights(rig, var: dict) -> list:
+    """Lichtstärke, Farbton und Weissabgleich je Bild leicht abwandeln (wie anderes Licht am Set).
+    Rückgabe: Liste zum Wiederherstellen mit restore_lights()."""
+    import colorsys
+    saved = []
+    for ob in rig.children_recursive:
+        if ob.type != "LIGHT":
+            continue
+        saved.append((ob, ob.data.energy, tuple(ob.data.color)))
+        ob.data.energy *= 1.0 + var.get("light_gain", 0.0)
+        r, g, b = ob.data.color
+        h, sat, v = colorsys.rgb_to_hsv(r, g, b)
+        if sat > 0.3:
+            h = (h + var.get("hue_deg", 0.0) / 360.0) % 1.0
+            r, g, b = colorsys.hsv_to_rgb(h, sat, v)
+        else:
+            w = var.get("warmth", 0.0)
+            r, b = r * (1 + w), b * (1 - w)
+        ob.data.color = (min(r, 1.0), min(g, 1.0), min(b, 1.0))
+    return saved
+
+
+def restore_lights(saved: list):
+    for ob, energy, color in saved:
+        ob.data.energy = energy
+        ob.data.color = color
 
 
 def _varied_view(view: View, v: dict) -> View:
@@ -318,7 +353,8 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                 vs = bpy.context.scene.view_settings
                 base_ev = vs.exposure
                 vs.exposure = base_ev + var["exposure_ev"]
-                set_dof(cam, lo, hi, mood, res[0], enabled=view.kind == "full")
+                set_dof(cam, lo, hi, mood, res[0], enabled=view.kind == "full", extra_stops=var["fstop"])
+                lights_saved = vary_lights(rig, var)
                 if view.kind == "full":
                     # Objektivverschiebung: Teil tiefer im Bild, mehr Hintergrund/Deko sichtbar
                     # (Blender misst die Verschiebung an der längeren Bildkante; hier: Anteil der Bildhöhe)
@@ -328,6 +364,7 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                 if skip_existing and f.is_file() and f.stat().st_size > 0:
                     log(f"Bild {f.name:<34} vorhanden, übersprungen")
                     written.append(f)
+                    restore_lights(lights_saved)
                     vs.exposure = base_ev
                     bpy.data.objects.remove(cam, do_unlink=True)
                     continue
@@ -335,6 +372,7 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                 bb.render_still(cam, f, res=res, samples=spp, view_transform=None,
                                 noise_threshold=QUALITY[quality]["noise"])
                 vs.exposure = base_ev
+                restore_lights(lights_saved)
                 log(f"Bild {f.name:<34} {res[0]}x{res[1]}  {time.perf_counter() - t:.1f} s")
                 written.append(f)
                 bpy.data.objects.remove(cam, do_unlink=True)

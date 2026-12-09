@@ -4,8 +4,8 @@
   "notes": "ASA-CF nach echten Fotos des Nutzers (X1C): feines, gleichmaessiges Sandstrahl-/Pulverlack-Korn mit winzigen Glitzerpunkten, Schichtlinien kaum sichtbar, satiner Schimmer an streifenden Flaechen, anthrazit statt tiefschwarz.",
   "roughness": 0.46,
   "ior": 1.53,
-  "specular": 0.42,
-  "sheen": 0.25,
+  "specular": 0.34,
+  "sheen": 0.08,
   "micro_bump": {
     "strength": 0.35,
     "size_mm": 0.12,
@@ -15,7 +15,8 @@
   "sheen_roughness": 0.55,
   "colour": {
     "saturation": 0.08,
-    "min_albedo": 0.028
+    "min_albedo": 0.02,
+    "value": 0.7
   },
   "fibres": {
     "density": 0.02,
