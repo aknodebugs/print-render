@@ -6,3 +6,4 @@ result.json
 slice/
 *.log
 .claude/
+tools/dist/
