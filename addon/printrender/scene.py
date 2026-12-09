@@ -315,6 +315,10 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
     spp = samples or QUALITY[quality]["samples"]
     parts = arr.prepare(objs)
     written = []
+    n_plan = sum(len(formats) for layout in layouts for view in views
+                 if not (view.kind in ("detail", "seam") and layout != "upright")
+                 and not (view.kind == "seam" and seam_mm is None))
+    log(f"Geplant: {n_plan} Bilder")
     for layout in layouts:
         t0 = time.perf_counter()
         if not arr.apply(layout, parts, log=log):

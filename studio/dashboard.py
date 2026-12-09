@@ -190,6 +190,9 @@ class Dashboard(QWidget):
         left.addWidget(self.msg)
         left.addSpacing(6)
         left.addWidget(self.bar)
+        self.eta = QLabel("")
+        self.eta.setStyleSheet(f"color: {theme.TEXT}; font-size: 13px;")
+        left.addWidget(self.eta)
         left.addWidget(self.why, alignment=Qt.AlignLeft)
         left.addStretch(1)
         btns = QHBoxLayout()
@@ -254,6 +257,62 @@ class Dashboard(QWidget):
         lower.addWidget(c2, 4)
         root.addLayout(lower)
         root.addStretch(1)
+
+    # ------------------------------------------------------------------ Fortschritt
+    @staticmethod
+    def _fmt(sec: float) -> str:
+        sec = max(0, int(sec))
+        if sec >= 3600:
+            return f"{sec // 3600} h {sec % 3600 // 60:02d} min"
+        if sec >= 60:
+            return f"{sec // 60} min"
+        return f"{sec} s"
+
+    def estimate(self, job) -> tuple[float | None, float | None, str]:
+        """(Gesamtfortschritt 0..1, Restzeit s, Text) des laufenden Auftrags."""
+        if not job:
+            return None, None, ""
+        if job.video_frames and job.video_done < job.video_frames:
+            f = job.video_done / job.video_frames
+            el = time.time() - job.video_t0
+            left = el * (1 - f) / f if job.video_done >= 3 else None
+            txt = f"Kamerafahrt: Frame {job.video_done} von {job.video_frames}  ·  " +                 (f"noch ca. {self._fmt(left)}" if left is not None else "Restzeit wird berechnet …")
+            return f, left, txt
+        live = self._live(job)
+        cur = (live.get("percent", 0) / 100.0) if live else 0.0
+        cur_elapsed = live.get("elapsed", 0.0) if live else 0.0
+        done = job.images
+        plan = max(job.planned, done + (1 if live else 0))
+        if not plan:
+            return None, None, "Szene wird vorbereitet …"
+        frac = min(1.0, (done + cur) / plan)
+        avg = job.img_secs / job.img_timed if job.img_timed else None
+        cur_left = None
+        if live and cur > 0.05:
+            cur_left = cur_elapsed * (1 - cur) / cur
+            if avg is None:
+                avg = cur_elapsed / cur
+        elif avg is not None:
+            cur_left = max(avg - cur_elapsed, avg * 0.1)
+        left = None
+        if avg is not None and cur_left is not None:
+            left = cur_left + avg * max(0, plan - done - 1)
+        parts = [f"Bild {min(done + 1, plan)} von {plan}"]
+        if live:
+            parts.append(f"aktuelles Bild {live.get('percent', 0)} %")
+        parts.append(f"noch ca. {self._fmt(left)}" if left is not None else "Restzeit wird berechnet …")
+        return frac, left, "  ·  ".join(parts)
+
+    def _progress(self, job):
+        frac, left, text = self.estimate(job)
+        paused = bool(self.win.runner.paused_since)
+        if frac is None:
+            self.bar.setRange(0, 0 if (job and not paused) else 1)
+            self.bar.setValue(0)
+        else:
+            self.bar.setRange(0, 1000)
+            self.bar.setValue(int(frac * 1000))
+        self.eta.setText(("Pausiert  ·  " if paused else "") + text if job else "")
 
     # ------------------------------------------------------------------ Live
     big = None
@@ -336,9 +395,8 @@ class Dashboard(QWidget):
                                                else "Keine offenen Aufträge"))
         self.msg.setText((job.message if job else "") or "Lege STEP-Dateien in einen überwachten Ordner "
                          "oder ziehe sie in dieses Fenster.")
-        self.bar.setRange(0, 0 if (job and not r.paused_since) else 1)
-        self.bar.setValue(0)
         self.why.setText(r.status.split(": ", 1)[-1] if ":" in r.status else r.status)
+        self._progress(job)
         self.b_pause.setText("Fortsetzen" if r.user_paused else "Pause")
         self.s_queue.set(str(waiting), "wartend")
         self.s_done.set(str(done), f"{images} Bilder")
@@ -353,8 +411,7 @@ class Dashboard(QWidget):
         live = self._live(job)
         if live:
             self.hero_img.load(str(core.LIVE_FILE), force=True)
-            self.why.setText(f"LIVE  ·  {live.get('name', '')}  ·  {live.get('percent', 0)} %  ·  "
-                             f"{live.get('elapsed', 0) / 60:.1f} min")
+            self.why.setText(f"LIVE  ·  {live.get('name', '')}")
             if self.big and self.big.isVisible():
                 self.big.img.load(str(core.LIVE_FILE), force=True)
                 self.big.setWindowTitle(f"Live – {live.get('name', '')} – {live.get('percent', 0)} %")

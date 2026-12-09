@@ -659,7 +659,8 @@ class MainWindow(QMainWindow):
         sel_rows = {i.row() for i in self.table.selectedIndexes()}
         self.table.setRowCount(len(jobs))
         for row, j in enumerate(jobs):
-            vals = [j.name + ("  (auto)" if j.auto else ""), j.state, str(j.images), j.message,
+            imgs = f"{j.images} / {j.planned}" if j.planned and j.state in ("läuft", "pausiert") else str(j.images)
+            vals = [j.name + ("  (auto)" if j.auto else ""), j.state, imgs, j.message,
                     str(Path(j.source).parent)]
             for col, val in enumerate(vals):
                 it = self.table.item(row, col)
@@ -757,7 +758,11 @@ def main():
     tray.setContextMenu(menu)
     tray.activated.connect(lambda r: (win.showNormal(), win.activateWindow())
                            if r == QSystemTrayIcon.DoubleClick else None)
-    bridge.changed.connect(lambda: tray.setToolTip(f"print-render Studio – {runner.status}"))
+    def tip():
+        _, _, txt = win.dashboard.estimate(runner.job)
+        tray.setToolTip(f"print-render Studio – {runner.job.name if runner.job else runner.status}"
+                        + (("\n" + txt) if txt else ""))
+    bridge.changed.connect(tip)
     tray.show()
     if "--tray" not in sys.argv:
         win.show()

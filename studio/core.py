@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
 import os
 import subprocess
 import threading
@@ -109,6 +110,13 @@ class Job:
     added: float = field(default_factory=time.time)
     finished: float = 0.0
     images: int = 0
+    planned: int = 0                  # angekündigte Bilder (Blender: "Geplant: N Bilder")
+    img_secs: float = 0.0             # Summe der Renderzeiten fertiger Bilder (für die Restzeit)
+    img_timed: int = 0                # Anzahl Bilder mit gemessener Zeit
+    started: float = 0.0
+    video_frames: int = 0             # Kamerafahrt: Frames gesamt / fertig / Startzeit
+    video_done: int = 0
+    video_t0: float = 0.0
     message: str = ""
     source_mtime: float = 0.0
 
@@ -346,9 +354,24 @@ class Runner(threading.Thread):
             line = line.rstrip()
             if not line or line.startswith("Fra:"):
                 continue
+            if line.startswith("Geplant:"):
+                m = re.search(r"(\d+)", line)
+                if m:
+                    job.planned += int(m.group(1))
+            m = re.match(r"Video \S+: (\d+) Frames", line)
+            if m:
+                job.video_frames, job.video_done, job.video_t0 = int(m.group(1)), 0, time.time()
+            elif "Video append frame" in line:
+                job.video_done += 1
+                if job.video_done % 5 == 0:
+                    self.on_change()
             if line.startswith("Bild "):
                 job.images += 1
-            if line.startswith(("Bild ", "FEHLER", "Mood", "Baugruppe", "Teil ", "Anordnung", "Gesliced",
+                m = re.search(r"([\d.]+) s$", line)
+                if m:
+                    job.img_secs += float(m.group(1))
+                    job.img_timed += 1
+            if line.startswith(("Bild ", "Geplant", "FEHLER", "Mood", "Baugruppe", "Teil ", "Anordnung", "Gesliced",
                                 "Slicen", "STEP", "  [", "Druckplatte", "Geometrie")):
                 self.last_line = line.strip()
                 job.message = self.last_line
@@ -421,6 +444,9 @@ class Runner(threading.Thread):
         self.job = job
         job.state = "läuft"
         job.images = 0
+        job.planned = job.img_timed = job.video_frames = job.video_done = 0
+        job.img_secs = 0.0
+        job.started = time.time()
         job.message = "startet …"
         self.store.save()
         threading.Thread(target=self._reader, args=(self.proc, job), daemon=True).start()
