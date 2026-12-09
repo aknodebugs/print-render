@@ -231,7 +231,7 @@ def build_material(preset: dict, rgba: tuple, name: str,
     # schwankungen, Kühlung), und zwar fleckig entlang des Umfangs. Selbst wenn eine einzelne 0,2-mm-
     # Schicht im Bild nur ~1 px breit ist, bleibt als Mittel über 2-4 Schichten das unregelmässige
     # waagrechte Streifenmuster, an dem man im Foto ein FDM-Teil erkennt.
-    lv = {"rough": 0.10, "albedo": 0.07, "patch_mm": 22.0, "layer_mm": 0.2, "bump": 0.25, "step": 1.1, "white": 0.12}
+    lv = {"rough": 0.13, "albedo": 0.09, "patch_mm": 22.0, "layer_mm": 0.2, "bump": 0.25, "step": 1.1, "white": 0.12}
     lv.update(preset.get("layer_var") or {})
     zsep = B.node("ShaderNodeSeparateXYZ")
     B.link(coord, zsep.inputs[0])
@@ -263,6 +263,29 @@ def build_material(preset: dict, rgba: tuple, name: str,
     rough_out = B.math("ADD", rough_out, B.math("MULTIPLY", lay_c, 2.0 * lv["rough"]))
     layer_h = B.math("MULTIPLY", lay_c, 2.0)
     height = B.math("ADD", height, B.math("MULTIPLY", layer_h, lv["bump"]))
+
+    # --- Staub und Gebrauchsspuren: dunkle Teile zeigen im Foto sofort feinen Staub, Flusen und matte
+    # Fingerabdruck-Flecken. Ohne das wirkt ein Teil wie frisch aus dem Rechner.
+    dust = {"specks": 0.018, "speck_mm": 0.16, "blotch": 0.26, "blotch_mm": 16.0}
+    dust.update(preset.get("dust") or {})
+    if dust["specks"] > 0 or dust["blotch"] > 0:
+        bl = B.node("ShaderNodeTexNoise")
+        bl.inputs["Scale"].default_value = 1.0 / (dust["blotch_mm"] * MM)
+        bl.inputs["Detail"].default_value = 3.0
+        bl.inputs["Roughness"].default_value = 0.6
+        B.link(coord, bl.inputs["Vector"])
+        blot = B.node("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+        B.link(bl.outputs["Factor"], blot.inputs["Value"])
+        blot.inputs["From Min"].default_value = 0.46
+        blot.inputs["From Max"].default_value = 0.72
+        blot = blot.outputs["Result"]
+        colour = B.mix_colour(1.0, colour, B.math("ADD", 1.0, B.math("MULTIPLY", blot, dust["blotch"])), blend="MULTIPLY")
+        rough_out = B.math("ADD", rough_out, B.math("MULTIPLY", blot, 0.12))
+        if dust["specks"] > 0:
+            sk, _c = B.cell_mask(coord, dust["speck_mm"], dust["specks"], 1.0, offset=11.3)
+            grey = (0.16, 0.155, 0.17)
+            colour = B.mix_colour(sk, colour, grey)
+            rough_out = B.mix_float(sk, rough_out, 0.75)
 
     # --- Unterseite: Abdruck der Druckplatte (Attribut pr_plate aus der Geometrie)
     pf_cfg = PLATE_FINISH[preset.get("plate") or PLATE]

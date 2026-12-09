@@ -402,8 +402,9 @@ class Runner(threading.Thread):
                     if self.pre_start and self.pre_start():
                         continue
                     self._start(job)
-            if not running:
-                scan_folders(self.cfg, self.store) if int(time.time()) % 60 < 3 else None
+            if time.time() - getattr(self, "_scan_t", 0) >= 60:      # auch während eines Renders nach neuen Dateien sehen
+                self._scan_t = time.time()
+                scan_folders(self.cfg, self.store)
             self.status = (f"rendert {self.job.name}" if self.job and not self.paused_since
                            else f"pausiert: {why}" if self.job else f"wartet ({why})")
             self.on_change()
