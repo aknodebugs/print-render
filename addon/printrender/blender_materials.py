@@ -266,7 +266,7 @@ def build_material(preset: dict, rgba: tuple, name: str,
 
     # --- Staub und Gebrauchsspuren: dunkle Teile zeigen im Foto sofort feinen Staub, Flusen und matte
     # Fingerabdruck-Flecken. Ohne das wirkt ein Teil wie frisch aus dem Rechner.
-    dust = {"specks": 0.018, "speck_mm": 0.16, "blotch": 0.26, "blotch_mm": 16.0}
+    dust = {"specks": 0.05, "speck_mm": 0.22, "blotch": 0.26, "blotch_mm": 16.0}
     dust.update(preset.get("dust") or {})
     if dust["specks"] > 0 or dust["blotch"] > 0:
         bl = B.node("ShaderNodeTexNoise")
@@ -282,10 +282,27 @@ def build_material(preset: dict, rgba: tuple, name: str,
         colour = B.mix_colour(1.0, colour, B.math("ADD", 1.0, B.math("MULTIPLY", blot, dust["blotch"])), blend="MULTIPLY")
         rough_out = B.math("ADD", rough_out, B.math("MULTIPLY", blot, 0.12))
         if dust["specks"] > 0:
-            sk, _c = B.cell_mask(coord, dust["speck_mm"], dust["specks"], 1.0, offset=11.3)
-            grey = (0.16, 0.155, 0.17)
+            # runde Stäubchen: Voronoi-Zellen zufällig auswählen, dann nur einen kleinen Kreis um den Zellpunkt
+            sv = B.node("ShaderNodeTexVoronoi", feature="F1")
+            sv.inputs["Scale"].default_value = 1.0 / (dust["speck_mm"] * MM)
+            smap = B.node("ShaderNodeMapping")
+            smap.inputs["Location"].default_value = (11.3, 7.9, 14.7)
+            B.link(coord, smap.inputs["Vector"])
+            B.link(smap.outputs["Vector"], sv.inputs["Vector"])
+            ssep = B.node("ShaderNodeSeparateColor")
+            B.link(sv.outputs["Color"], ssep.inputs["Color"])
+            gate = B.node("ShaderNodeMapRange")
+            B.link(ssep.outputs[0], gate.inputs["Value"])
+            gate.inputs["From Min"].default_value = 1.0 - dust["specks"]
+            gate.inputs["From Max"].default_value = 1.0 - dust["specks"] + 0.002
+            rnd = B.node("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+            B.link(sv.outputs["Distance"], rnd.inputs["Value"])
+            rnd.inputs["From Min"].default_value = 0.30
+            rnd.inputs["From Max"].default_value = 0.16
+            sk = B.math("MULTIPLY", gate.outputs["Result"], rnd.outputs["Result"])
+            grey = (0.09, 0.088, 0.096)
             colour = B.mix_colour(sk, colour, grey)
-            rough_out = B.mix_float(sk, rough_out, 0.75)
+            rough_out = B.mix_float(sk, rough_out, 0.85)
 
     # --- Unterseite: Abdruck der Druckplatte (Attribut pr_plate aus der Geometrie)
     pf_cfg = PLATE_FINISH[preset.get("plate") or PLATE]
