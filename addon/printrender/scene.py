@@ -147,6 +147,7 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
         bg.inputs["Color"].default_value = (*col(wcfg.get("colour", "#FFFFFF")), 1)
         bg.inputs["Strength"].default_value = wcfg.get("strength", 0.2)
 
+    bb.POST = mood.get("post")
     sc.view_settings.view_transform = "AgX"
     look = mood.get("look")
     if look:

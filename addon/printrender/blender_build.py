@@ -358,6 +358,9 @@ def configure_cycles(samples: int, noise_threshold: float = 0.01):
     sc.render.use_persistent_data = True
 
 
+POST: dict | bool | None = None      # Kamera-Finish (post.py); False = aus, dict = Werte, None = Standard
+
+
 def render_still(cam, path: Path, res=(1600, 1000), samples=96, view_transform="AgX",
                  noise_threshold: float = 0.01):
     sc = bpy.context.scene
@@ -378,6 +381,9 @@ def render_still(cam, path: Path, res=(1600, 1000), samples=96, view_transform="
     if os.environ.get("PRINTRENDER_FILTER"):
         sc.cycles.filter_width = float(os.environ["PRINTRENDER_FILTER"])
     bpy.ops.render.render(write_still=True)
+    if POST is not False and not os.environ.get("PRINTRENDER_NOPOST"):
+        from . import post
+        post.finish_file(path, POST)
 
 
 # --------------------------------------------------------------------------- Kaufteile (Baugruppe)

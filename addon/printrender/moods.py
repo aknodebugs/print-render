@@ -119,7 +119,7 @@ def parse_formats(spec: str) -> list[str]:
 
 _LIGHT_KEYS = {"name", "direction", "power", "size", "size_y", "spread", "colour", "distance"}
 _ROOM_KEYS = {"name", "location", "target", "power", "size", "size_y", "spread", "colour"}
-_TOP_KEYS = {"label", "notes", "environment", "world", "lights", "part_lights", "room_lights", "exposure", "look",
+_TOP_KEYS = {"label", "notes", "environment", "world", "lights", "part_lights", "post", "room_lights", "exposure", "look",
              "lens_mm", "dof", "accent", "light_gain", "frame_margin", "frame_shift", "camera", "variation"}
 
 

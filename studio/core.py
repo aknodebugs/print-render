@@ -48,6 +48,7 @@ DEFAULT_CONFIG = {
         "patterns": ["*.step", "*.stp"],
         "exclude": ["#recycle", "kicad", "BoardLab-Bibliothek", "\\output\\", "_slice"],
         "min_age_minutes": 10,            # Datei erst rendern, wenn sie so lange unverändert ist
+        "rerender_before": 0,             # Unix-Zeit: früher fertig gewordene Aufträge werden neu gerendert (neuer Look)
     },
     # Leistung
     "power": {
@@ -179,7 +180,8 @@ def scan_folders(cfg: dict, store: JobStore) -> list[str]:
                 if now - mt < w["min_age_minutes"] * 60:
                     continue                          # wird vermutlich gerade noch bearbeitet
                 j = store.known(f)
-                if j is not None and j.source_mtime >= mt:
+                stale = j is not None and j.state == "fertig" and j.finished < w.get("rerender_before", 0)
+                if j is not None and j.source_mtime >= mt and not stale:
                     continue
                 store.add(f, cfg["render"], auto=True)
                 added.append(f)
