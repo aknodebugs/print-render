@@ -1,0 +1,364 @@
+"""CLI-Einstieg von print-render.
+
+In Blender::
+
+    blender -b -P render.py -- --input teil.gcode.3mf [--mood studio] [--views all]
+        [--format 16:9,9:16] [--quality preview|final] [--filament "PLA Silk+/Gold"]
+
+Stand Meilenstein 4: liest die 3MF, baut die Druckbahnen als Geometrie, wählt das Material
+(Bambu-Filament-ID bzw. Typ/Profilname) und rendert feste Ansichten im gewählten Mood nach
+output/<teil>/<mood>/<ansicht>[_9x16].png.
+Ohne Blender (``python render.py --input …``) gibt es nur die Auswertung der 3MF;
+``python render.py --list-filaments`` listet die Bambu-Filamentbibliothek.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from dataclasses import replace
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "addon"))
+
+from printrender.gcode import DETAIL_LEVELS, parse_gcode  # noqa: E402
+from printrender.inspect3mf import _print_human, inspect  # noqa: E402
+from printrender.materials import PresetError  # noqa: E402
+from printrender.moods import (VIEWS, apply_overrides, load_mood, parse_formats,  # noqa: E402
+                               parse_layouts, parse_views)
+from printrender.threemf import ThreeMFError, open_project  # noqa: E402
+
+try:
+    import bpy  # noqa: F401
+    IN_BLENDER = True
+except ImportError:
+    IN_BLENDER = False
+
+
+def _script_args() -> list[str]:
+    # Blender übergibt Skript-Argumente nach "--".
+    if "--" in sys.argv:
+        return sys.argv[sys.argv.index("--") + 1:]
+    return sys.argv[1:]
+
+
+def _args():
+    ap = argparse.ArgumentParser(prog="render.py", description="print-render")
+    ap.add_argument("--input", help="Bambu-.3mf (gesliced: *.gcode.3mf) oder STEP/STL/OBJ/3MF zum Slicen")
+    sl = ap.add_argument_group("Slicen (STEP/STL/OBJ/ungeslicte 3MF, mit Bambu Studio im Hintergrund)")
+    sl.add_argument("--printer", default="X1C", help="X1C, X1E, P1S, P1P, P2S, A1, A1M, A2L, H2D, H2S, H2C, X2D")
+    sl.add_argument("--nozzle", type=float, default=0.4, help="Düse in mm: 0.2, 0.4, 0.6, 0.8")
+    sl.add_argument("--layer-height", type=float, help="Schichthöhe in mm (Standard: Profil des Druckers)")
+    sl.add_argument("--process", dest="slice_quality", help="Prozess-Variante: Standard, Fine, Optimal, Strength, Draft")
+    sl.add_argument("--walls", type=int, help="Anzahl Wände")
+    sl.add_argument("--infill", type=float, help="Füllung in Prozent")
+    sl.add_argument("--set", action="append", default=[], metavar="KEY=WERT",
+                    help="beliebige Bambu-Einstellung, z. B. --set seam_position=back --set ironing_type=top")
+    sl.add_argument("--no-orient", action="store_true", help="Lage aus der Datei übernehmen, nicht automatisch ausrichten")
+    sl.add_argument("--single", action="store_true",
+                    help="STEP mit mehreren Körpern als ein Teil behandeln (keine Baugruppe)")
+    sl.add_argument("--reslice", action="store_true", help="auch eine bereits geslicte 3MF neu slicen")
+    ap.add_argument("--plate", type=int, default=1)
+    ap.add_argument("--detail", choices=sorted(DETAIL_LEVELS), default="visible")
+    ap.add_argument("--support", action="store_true")
+    ap.add_argument("--profile-points", type=int, default=8, help="Punkte je Bahn-Querschnitt")
+    ap.add_argument("--output", default=str(ROOT / "output"))
+    ap.add_argument("--skip-existing", action="store_true", help="vorhandene Bilder nicht neu rendern (Fortsetzen)")
+    ap.add_argument("--save-blend", action="store_true", help=".blend mit speichern")
+    ap.add_argument("--no-render", action="store_true", help="nur Geometrie bauen")
+    ap.add_argument("--samples", type=int, help="Samples (sonst je nach --quality)")
+    ap.add_argument("--material", help="Preset erzwingen, z. B. pla_cf, petg_hf (sonst automatisch)")
+    ap.add_argument("--colour", "--color", dest="colour", help="Farbe erzwingen, z. B. '#1A1A1A'")
+    ap.add_argument("--bed", choices=["auto", "smooth", "textured"], default="auto",
+                    help="Druckplatte für die Unterseite: smooth (Smooth PEI, glänzend), textured "
+                         "(Textured PEI, gekörnt); auto = aus der 3MF")
+    ap.add_argument("--filament", help="Bambu-Filament aus der Bibliothek erzwingen, z. B. 'PLA Silk+/Gold' "
+                                       "oder 'PLA Basic' (Liste: python render.py --list-filaments)")
+    ap.add_argument("--list-filaments", action="store_true", help="Alle Bambu-Linien und Farben auflisten")
+    ap.add_argument("--mood", default="studio",
+                    help="Umgebung/Licht aus presets/moods: studio, desk, dark, gaming, cozy")
+    ap.add_argument("--layouts", default="all",
+                    help="Anordnung der Teile: all | Liste aus upright, lean, stacked, beside, lying, flipped")
+    ap.add_argument("--exposure", type=float, help="Belichtung in Blendenstufen (EV) zusätzlich, z. B. -0.5")
+    ap.add_argument("--light", type=float, help="Lichtstärke-Faktor, z. B. 1.5")
+    ap.add_argument("--accent", help="Akzent-/RGB-Farben, z. B. '#9B30FF,#FF2D95' (gaming)")
+    ap.add_argument("--fstop", type=float, help="Blende für Schärfentiefe (0 = aus)")
+    ap.add_argument("--views", default="all",
+                    help="all | standard | Liste aus " + ", ".join(VIEWS))
+    ap.add_argument("--format", default="16:9", help="Bildformat(e): 16:9, 9:16, 1:1, 4:5 (Komma-Liste)")
+    ap.add_argument("--quality", choices=["preview", "final"], default="preview",
+                    help="preview: 1280 px, 64 Samples · final: 3840 px, 512 Samples")
+    ap.add_argument("--video", choices=["turntable"],
+                    help="Turntable-Video (MP4) statt Standbildern; Formate über --format (z. B. 16:9,9:16)")
+    ap.add_argument("--with-images", action="store_true",
+                    help="mit --video: danach auch die Standbilder rendern (Studio: ein Auftrag = Bilder + Kamerafahrt)")
+    ap.add_argument("--video-layout", default="upright", help="Anordnung im Video (Standard: upright)")
+    ap.add_argument("--seconds", type=float, default=8.0, help="Videolänge in Sekunden (eine Umdrehung)")
+    ap.add_argument("--fps", type=int, default=30)
+    ap.add_argument("--push-in", type=float, default=0.12, help="Heranfahren zur Clipmitte (0 = aus)")
+    return ap.parse_args(_script_args())
+
+
+def _slug(s: str) -> str:
+    import re
+    return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
+
+
+def _list_filaments() -> None:
+    from printrender.materials import load_library
+    sys.stdout.reconfigure(encoding="utf-8")
+    for fid, line in load_library().items():
+        cols = ", ".join((c["name"].get("de") or c["name"].get("en", "")) + ("*" if c["kind"] != "solid" else "")
+                         for c in line["colours"])
+        print(f"{line['name']:<22} {fid}  Preset {line['preset']:<17} {cols}")
+    print()
+    print("* = Verlauf/Mehrfarbig.  Beispiel: --filament \"PLA Silk+/Gold\"")
+
+
+def _build_assembly(a):
+    """Baugruppe (assembly.json): jedes Druckteil aus seinem G-Code, Kaufteile aus STL."""
+    import json
+
+    import bpy
+    from mathutils import Matrix
+
+    from printrender import blender_build as bb
+    from printrender import blender_materials as bm
+
+    f = Path(a.input)
+    asm = json.loads(f.read_text(encoding="utf-8"))
+    base = f.parent
+    bb.clear_scene()
+    root = bpy.data.objects.new(asm["name"], None)
+    bpy.context.scene.collection.objects.link(root)
+    stats_all = {"objects": 0, "verts": 0, "faces": 0, "offset_mm": None, "materials": {}}
+    first_res = None
+    for e in asm["parts"]:
+        if e["kind"] != "print":
+            bb.hardware_object(e["name"], base / e["stl"], parent=root)
+            continue
+        with open_project(base / e["gcode_3mf"]) as proj:
+            info = proj.info
+            plate = info.plates[0]
+            if bm.PLATE is None or a.bed == "auto":
+                bm.PLATE = a.bed if a.bed != "auto" else bm.plate_kind(info.settings.bed_type)
+            res = parse_gcode(proj.iter_gcode_lines(plate.index), DETAIL_LEVELS[a.detail],
+                              include_support=a.support,
+                              initial_tool=plate.filaments[0].index if plate.filaments else 0)
+        first_res = first_res or res
+        proot, stats = bb.build_print(res.paths, plate.filaments, e["name"], k=a.profile_points, center=False,
+                                      preset_override=a.material, colour_override=a.colour,
+                                      filament_override=a.filament)
+        m = Matrix(e["plate_to_assembly"])
+        m.translation = m.translation * 0.001
+        for ob in [o for o in bpy.data.objects if o.parent == proot]:
+            ob.parent = root
+            ob["pr_asm"] = [x for row in m for x in row]
+        bpy.data.objects.remove(proot, do_unlink=True)
+        for k in ("objects", "verts", "faces"):
+            stats_all[k] += stats[k]
+        stats_all["materials"].update(stats["materials"])
+        print(f"Teil {e['name']}: {stats['verts']:,} Vertices, Preset {', '.join(stats['materials'].values())}")
+    n_hw = sum(p["kind"] != "print" for p in asm["parts"])
+    print(f"Baugruppe '{asm['name']}': {stats_all['objects']} Druckteil(e), {n_hw} Kaufteil(e), "
+          f"Druckplatte {bm.PLATE}")
+    return asm["name"], root, stats_all, first_res
+
+
+def run_blender(a) -> int:
+    from mathutils import Vector
+
+    from printrender import blender_build as bb
+
+    if str(a.input).lower().endswith("assembly.json"):
+        name, root, stats, res = _build_assembly(a)
+        return _render_scene(a, name, root, stats, res)
+
+    t0 = time.perf_counter()
+    with open_project(a.input) as proj:
+        info = proj.info
+        if not info.sliced:
+            print("FEHLER: Datei ist nicht gesliced und Slicen schlug fehl.", file=sys.stderr)
+            return 2
+        plate = next((p for p in info.plates if p.index == a.plate), None)
+        if plate is None:
+            print(f"FEHLER: Platte {a.plate} fehlt.", file=sys.stderr)
+            return 2
+        first_tool = plate.filaments[0].index if plate.filaments else 0
+        res = parse_gcode(proj.iter_gcode_lines(plate.index), DETAIL_LEVELS[a.detail],
+                          include_support=a.support, initial_tool=first_tool)
+    t_parse = time.perf_counter() - t0
+
+    from printrender import blender_materials as bm
+    settings = getattr(info, "settings", None) or getattr(info, "print_settings", None)
+    bed_type = getattr(settings, "bed_type", "") if settings else ""
+    bm.PLATE = a.bed if a.bed != "auto" else bm.plate_kind(bed_type)
+    print(f"Druckplatte: {bm.PLATE} ({bed_type or 'unbekannt'})")
+
+    bb.clear_scene()
+    t1 = time.perf_counter()
+    root, stats = bb.build_print(res.paths, plate.filaments, info.name, k=a.profile_points,
+                                 preset_override=a.material, colour_override=a.colour,
+                                 filament_override=a.filament)
+    t_build = time.perf_counter() - t1
+    print(f"Geometrie: {stats['objects']} Objekt(e), {stats['verts']:,} Vertices, "
+          f"{stats['faces']:,} Faces  (G-Code {t_parse:.1f} s, Mesh {t_build:.1f} s)")
+    for f in plate.filaments:
+        print(f"Material Werkzeug {f.index}: {f.type} {a.colour or f.colour} -> Preset {stats['materials'][f.index]}")
+
+    return _render_scene(a, info.name, root, stats, res)
+
+
+def _render_scene(a, name, root, stats, res) -> int:
+    import bpy
+
+    from printrender import blender_build as bb
+
+    tag = a.material or (_slug(a.filament) if a.filament else "")
+    out = Path(a.output) / name / (a.mood + (f"-{tag}" if tag else ""))
+    objs = [o for o in bpy.data.objects if o.parent == root]
+    lo, hi = bb.world_bbox(objs)
+    print(f"Teilgrösse: {(hi.x - lo.x) * 1000:.1f} x {(hi.y - lo.y) * 1000:.1f} x {(hi.z - lo.z) * 1000:.1f} mm")
+
+    if not a.no_render:
+        from printrender import scene
+        mood = apply_overrides(load_mood(a.mood), a.exposure, a.light, a.accent, a.fstop)
+        layouts = parse_layouts(a.layouts)
+        views = parse_views(a.views)
+        formats = parse_formats(a.format)
+        dev = bb.enable_gpu()
+        print(f"Mood '{mood['label']}', {len(layouts)} Anordnung(en) × {len(views)} Ansicht(en) × {len(formats)} Format(e), "
+              f"Qualität {a.quality} ({dev}) -> {out}")
+        t2 = time.perf_counter()
+        if a.video:
+            from printrender import video
+            layout = parse_layouts(a.video_layout)[0]
+            for fmt in formats:
+                suffix = "" if fmt == "16:9" else "_" + fmt.replace(":", "x")
+                vf = out / f"turntable_{layout}{suffix}.mp4"
+                if a.skip_existing and vf.exists():
+                    print(f"Video {vf.name} vorhanden, übersprungen")
+                    continue
+                video.render_turntable(objs, mood, layout, fmt, a.quality,
+                                       out / f"turntable_{layout}{suffix}.mp4", seconds=a.seconds,
+                                       fps=a.fps, push_in=a.push_in, samples=a.samples)
+            print(f"Video(s) in {time.perf_counter() - t2:.0f} s")
+            if not a.with_images:
+                return 0
+            t2 = time.perf_counter()
+        files = scene.render_views(objs, mood, layouts, views, formats, a.quality, out,
+                                   seam_mm=bb.seam_point_mm(res.paths) if stats["offset_mm"] is not None else None,
+                                   offset_mm=stats["offset_mm"], samples=a.samples,
+                                   skip_existing=a.skip_existing)
+        print(f"{len(files)} Bild(er) in {time.perf_counter() - t2:.1f} s")
+
+    if a.save_blend:
+        f = out / f"{name}.blend"
+        bpy.ops.wm.save_as_mainfile(filepath=str(f), compress=True)
+        print(f"Blend: {f}")
+    return 0
+
+
+def _ensure_sliced(a) -> int:
+    """STEP/STL/OBJ/ungeslicte 3MF erst mit Bambu Studio slicen; a.input zeigt danach auf die *.gcode.3mf."""
+    from printrender import slicer
+    src = Path(a.input)
+    if not (a.reslice or slicer.needs_slicing(src)):
+        return 0
+    extra = {}
+    for kv in a.set:
+        if "=" not in kv:
+            print(f"FEHLER: --set erwartet KEY=WERT, nicht '{kv}'", file=sys.stderr)
+            return 2
+        k, v = kv.split("=", 1)
+        extra[k.strip()] = v.strip()
+    fil = "Bambu " + a.filament.rpartition("/")[0] if a.filament and "/" in a.filament else (
+        "Bambu " + a.filament if a.filament else "Bambu PLA Basic")
+    st = slicer.SliceSettings(printer=a.printer, nozzle=a.nozzle, layer_height=a.layer_height,
+                              quality=a.slice_quality, filament=fil, walls=a.walls, infill=a.infill,
+                              orient=not a.no_orient, extra=extra)
+    stem = src.name.split(".")[0]
+    work = (Path(a.output) / stem / "slice").resolve()
+    from printrender import assembly
+    key = repr(st) + f"|orient{assembly.ORIENT_VERSION}"
+    try:
+        if src.suffix.lower() in (".step", ".stp") and not a.single:
+            done = work / "assembly.json"
+            if done.is_file() and not a.reslice and done.stat().st_mtime > src.stat().st_mtime \
+                    and json.loads(done.read_text(encoding="utf-8")).get("settings") == key:
+                print(f"Baugruppe bereits geslict: {done}")
+                a.input = str(done)
+                return 0
+            man = assembly.split_step(src, work / "parts")
+            if len(man["parts"]) > 1:
+                a.input = str(assembly.slice_assembly(src, st, work, manifest=man, settings_key=key))
+                return 0
+        cached = work / f"{stem}.gcode.3mf"
+        info_f = work / "_slice" / "slice_info.json"
+        if cached.is_file() and info_f.is_file() and not a.reslice \
+                and cached.stat().st_mtime > src.stat().st_mtime \
+                and json.loads(info_f.read_text(encoding="utf-8")).get("settings") == key:
+            print(f"Bereits geslict: {cached}")
+            a.input = str(cached)
+            return 0
+        if st.orient and src.suffix.lower() in (".step", ".stp", ".stl"):
+            # Einzelteil: gleiche Drucklagen-Wahl wie bei Baugruppen
+            stl = src
+            if src.suffix.lower() != ".stl":
+                man = assembly.split_step(src, work / "parts")
+                stl = work / "parts" / man["parts"][0]["file"]
+            src = assembly.oriented_copy(stl, work / f"{stem}__druck.stl")
+            st = replace(st, orient=False)
+        g = slicer.slice_model(src, st, work, settings_key=key)
+        if g != cached:
+            g = g.replace(cached)
+        a.input = str(g)
+    except slicer.SliceError as e:
+        print("FEHLER:", e, file=sys.stderr)
+        return 2
+    return 0
+
+
+def main() -> int:
+    a = _args()
+    if a.list_filaments:
+        _list_filaments()
+        return 0
+    if not a.input:
+        print("FEHLER: --input fehlt.", file=sys.stderr)
+        return 2
+    rc = _ensure_sliced(a)
+    if rc:
+        return rc
+    if not IN_BLENDER and str(a.input).lower().endswith("assembly.json"):
+        asm = json.loads(Path(a.input).read_text(encoding="utf-8"))
+        for e in asm["parts"]:
+            print(f"{e['kind']:<9} {e['name']:<40} {e.get('gcode_3mf') or e.get('stl')}")
+        print("\n(Bilder: in Blender starten, siehe README.)")
+        return 0
+    if not IN_BLENDER:
+        try:
+            d = inspect(a.input, a.plate, a.detail, a.support)
+        except ThreeMFError as e:
+            print("FEHLER:", e, file=sys.stderr)
+            return 2
+        _print_human(d)
+        print("\n(Geometrie und Bilder: in Blender starten, siehe README.)")
+        return 0
+    try:
+        return run_blender(a)
+    except (ThreeMFError, PresetError) as e:
+        print("FEHLER:", e, file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    code = main()
+    if not IN_BLENDER:
+        sys.exit(code)
+    elif code:
+        # im Hintergrundmodus Fehlercode an die Shell weitergeben
+        import os
+        os._exit(code)

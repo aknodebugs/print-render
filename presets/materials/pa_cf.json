@@ -1,0 +1,24 @@
+{
+  "label": "PA-CF",
+  "inherits": "generic_cf",
+  "notes": "Nylon mit Kohlefaser: samtig-matt, tiefschwarz, kaum Spiegelung, viele feine Faserpunkte.",
+  "roughness": 0.8,
+  "ior": 1.53,
+  "specular": 0.22,
+  "sheen": 0.2,
+  "sheen_roughness": 0.55,
+  "colour": {
+    "saturation": 0.5,
+    "value": 0.85
+  },
+  "micro_bump": {
+    "strength": 0.28,
+    "size_mm": 0.1
+  },
+  "fibres": {
+    "density": 0.045,
+    "size_mm": 0.035,
+    "roughness": 0.36,
+    "brightness": 1.12
+  }
+}

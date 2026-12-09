@@ -1,0 +1,721 @@
+"""print-render Studio – Oberfläche (PySide6).
+
+Start:  pythonw studio\\app.pyw   (oder Verknüpfung "print-render Studio")
+Fenster schliessen = in den Infobereich (Tray) minimieren, der Dienst arbeitet weiter.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
+                               QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView,
+                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+                               QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QSpinBox,
+                               QSystemTrayIcon, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit,
+                               QVBoxLayout, QWidget)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addon"))
+from studio import core, system, update  # noqa: E402
+
+PRESETS = core.ROOT / "presets"
+LAYOUTS = {"upright": "wie gedruckt", "lean": "angelehnt", "stacked": "aufgelegt", "beside": "daneben",
+           "lying": "liegend", "flipped": "kopfüber", "assembled": "Baugruppe zusammengebaut",
+           "exploded": "Baugruppe auseinandergebaut"}
+VIEWS = {"three_quarter": "3/4 vorne", "three_quarter_back": "3/4 hinten", "front": "vorne", "back": "hinten",
+         "left": "links", "right": "rechts", "top": "oben", "detail": "Detail Schichten", "seam": "Naht"}
+FORMATS = ["16:9", "9:16", "1:1", "4:5"]
+PRINTERS = ["X1C", "X1E", "P1S", "P1P", "P2S", "A1", "A1M", "A2L", "H2D", "H2S", "H2C", "X2D"]
+STATE_COLOURS = {"läuft": "#5BD16A", "pausiert": "#F2B33D", "fertig": "#9AA0A6", "fehler": "#FF6B6B",
+                 "abgebrochen": "#7A7D85", "wartend": "#6FA8FF"}
+
+
+def _icon(colour="#7B3FE4") -> QIcon:
+    pm = QPixmap(64, 64)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setBrush(QColor(colour))
+    p.setPen(Qt.NoPen)
+    for i in range(5):                                   # gestapelte Schichten
+        p.drawRoundedRect(10, 12 + i * 9, 44, 7, 3, 3)
+    p.end()
+    return QIcon(pm)
+
+
+def _filament_names() -> list[str]:
+    try:
+        from printrender.materials import load_library
+        out = []
+        for line in load_library().values():
+            for c in line["colours"]:
+                out.append(f"{line['name']}/{c['name'].get('de') or c['name'].get('en', '')}")
+        return out
+    except Exception:
+        return ["ASA-CF/Schwarz", "PPA-CF/Schwarz", "PLA Matte/Kohlschwarz"]
+
+
+class Bridge(QObject):
+    changed = Signal()
+    update_done = Signal(object, str)      # (UpdateInfo, Meldung)
+
+
+class Checks(QWidget):
+    """Mehrfachauswahl als Kästchen; Wert als Komma-Liste ("all" = alle)."""
+
+    def __init__(self, options: dict | list, cols=3):
+        super().__init__()
+        self.boxes = {}
+        g = QGridLayout(self)
+        g.setContentsMargins(0, 0, 0, 0)
+        items = options.items() if isinstance(options, dict) else [(o, o) for o in options]
+        for i, (k, label) in enumerate(items):
+            b = QCheckBox(label)
+            self.boxes[k] = b
+            g.addWidget(b, i // cols, i % cols)
+
+    def set(self, spec: str):
+        keys = list(self.boxes) if spec.strip().lower() == "all" else [s.strip() for s in spec.split(",")]
+        for k, b in self.boxes.items():
+            b.setChecked(k in keys)
+
+    def get(self) -> str:
+        sel = [k for k, b in self.boxes.items() if b.isChecked()]
+        return "all" if len(sel) == len(self.boxes) else ",".join(sel)
+
+
+class RenderSettings(QWidget):
+    """Formular für Render- und Slice-Einstellungen (Standard für neue Aufträge)."""
+
+    def __init__(self):
+        super().__init__()
+        f = QFormLayout(self)
+        self.mood = QComboBox()
+        self.mood.addItems(sorted(p.stem for p in (PRESETS / "moods").glob("*.json")))
+        self.filament = QComboBox()
+        self.filament.setEditable(True)
+        self.filament.addItems(_filament_names())
+        self.bed = QComboBox()
+        self.bed.addItem("aus der Datei", "auto")
+        self.bed.addItem("Smooth PEI (glänzend)", "smooth")
+        self.bed.addItem("Textured PEI (gekörnt)", "textured")
+        self.layouts = Checks(LAYOUTS)
+        self.views = Checks(VIEWS)
+        self.formats = Checks(FORMATS, cols=4)
+        self.quality = QComboBox()
+        self.quality.addItem("Vorschau (1920 px, schnell)", "preview")
+        self.quality.addItem("Final (3840 px)", "final")
+        self.printer = QComboBox()
+        self.printer.addItems(PRINTERS)
+        self.nozzle = QComboBox()
+        self.nozzle.addItems(["0.2", "0.4", "0.6", "0.8"])
+        self.layer = QDoubleSpinBox()
+        self.layer.setRange(0.04, 0.6)
+        self.layer.setSingleStep(0.02)
+        self.layer.setDecimals(2)
+        self.layer.setSuffix(" mm")
+        self.process = QComboBox()
+        self.process.addItems(["", "Standard", "Fine", "Optimal", "Strength", "Draft"])
+        self.walls = QSpinBox()
+        self.walls.setRange(0, 20)
+        self.walls.setSpecialValueText("Profil")
+        self.infill = QSpinBox()
+        self.infill.setRange(-1, 100)
+        self.infill.setSpecialValueText("Profil")
+        self.infill.setSuffix(" %")
+        self.extra = QLineEdit()
+        self.extra.setPlaceholderText("weitere Bambu-Einstellungen, z. B. seam_position=back ironing_type=top")
+        f.addRow("Szene (Mood)", self.mood)
+        f.addRow("Filament", self.filament)
+        f.addRow("Druckplatte (Unterseite)", self.bed)
+        f.addRow("Anordnungen", self.layouts)
+        f.addRow("Perspektiven", self.views)
+        f.addRow("Formate", self.formats)
+        f.addRow("Qualität", self.quality)
+        self.video = QCheckBox("Kamerafahrt (Video) zusätzlich zu den Bildern")
+        f.addRow("", self.video)
+        f.addRow(QLabel("<b>Slicen</b> (STEP/STL werden vorher mit Bambu Studio geslict, Teile automatisch hingelegt)"))
+        f.addRow("Drucker", self.printer)
+        f.addRow("Düse", self.nozzle)
+        f.addRow("Schichthöhe", self.layer)
+        f.addRow("Prozess-Variante", self.process)
+        f.addRow("Wände", self.walls)
+        f.addRow("Füllung", self.infill)
+        f.addRow("Weitere", self.extra)
+
+    def load(self, s: dict):
+        self.mood.setCurrentText(s["mood"])
+        self.filament.setCurrentText(s.get("filament") or "")
+        self.bed.setCurrentIndex(max(0, self.bed.findData(s["bed"])))
+        self.layouts.set(s["layouts"])
+        self.views.set(s["views"])
+        self.formats.set(s["format"])
+        self.quality.setCurrentIndex(max(0, self.quality.findData(s["quality"])))
+        self.video.setChecked(bool(s.get("video")))
+        self.printer.setCurrentText(s["printer"])
+        self.nozzle.setCurrentText(str(s["nozzle"]))
+        self.layer.setValue(float(s.get("layer_height") or 0.2))
+        self.process.setCurrentText(s.get("process") or "")
+        self.walls.setValue(int(s.get("walls") or 0))
+        self.infill.setValue(-1 if s.get("infill") in (None, "") else int(s["infill"]))
+        self.extra.setText(s.get("extra") or "")
+
+    def value(self) -> dict:
+        return {"mood": self.mood.currentText(), "filament": self.filament.currentText().strip(),
+                "bed": self.bed.currentData(), "layouts": self.layouts.get() or "all",
+                "views": self.views.get() or "three_quarter", "format": self.formats.get() or "16:9",
+                "quality": self.quality.currentData(), "video": self.video.isChecked(),
+                "printer": self.printer.currentText(), "nozzle": float(self.nozzle.currentText()),
+                "layer_height": round(self.layer.value(), 2), "process": self.process.currentText(),
+                "walls": self.walls.value() or None, "infill": None if self.infill.value() < 0 else self.infill.value(),
+                "extra": self.extra.text().strip()}
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, store: core.JobStore, runner: core.Runner, bridge: Bridge):
+        super().__init__()
+        self.store, self.runner, self.bridge = store, runner, bridge
+        self.cfg = core.load_config()
+        self.setWindowTitle("print-render Studio")
+        self.setWindowIcon(_icon())
+        self.resize(1180, 760)
+        self.setAcceptDrops(True)
+        tabs = QTabWidget()
+        tabs.addTab(self._jobs_tab(), "Aufträge")
+        tabs.addTab(self._settings_tab(), "Render-Einstellungen")
+        tabs.addTab(self._auto_tab(), "Automatik && Leistung")
+        tabs.addTab(self._gallery_tab(), "Galerie")
+        tabs.addTab(self._log_tab(), "Protokoll")
+        tabs.currentChanged.connect(lambda i: self._fill_gallery() if tabs.tabText(i) == "Galerie" else None)
+        self.setCentralWidget(tabs)
+        self.status = QLabel()
+        self.statusBar().addWidget(self.status, 1)
+        self.sysinfo = QLabel()
+        self.statusBar().addPermanentWidget(self.sysinfo)
+        bridge.changed.connect(self._refresh)
+        bridge.update_done.connect(self._on_update)
+        t = QTimer(self)
+        t.timeout.connect(self._tick)
+        t.start(3000)
+        self._refresh()
+
+    # ------------------------------------------------------------------ Aufträge
+    def _jobs_tab(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        hint = QLabel("Dateien hierher ziehen oder hinzufügen (STEP, STP, STL, 3MF). STEP-Baugruppen werden "
+                      "automatisch zerlegt, jedes Teil wie in Bambu Studio hingelegt und geslict, dann "
+                      "zusammengebaut und auseinandergebaut gerendert.")
+        hint.setWordWrap(True)
+        v.addWidget(hint)
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["Datei", "Status", "Bilder", "Meldung", "Ordner"])
+        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.doubleClicked.connect(self._open_output)
+        v.addWidget(self.table)
+        h = QHBoxLayout()
+        for label, fn in (("Dateien hinzufügen …", self._add_files), ("Ordner hinzufügen …", self._add_folder),
+                          ("Jetzt rendern", self._force), ("Pause", self._toggle_pause),
+                          ("Abbrechen", self._cancel), ("Erneut", self._retry), ("Entfernen", self._remove),
+                          ("Ausgabe öffnen", self._open_output)):
+            b = QPushButton(label)
+            b.clicked.connect(fn)
+            h.addWidget(b)
+            if label == "Pause":
+                self.pause_btn = b
+        v.addLayout(h)
+        return w
+
+    def _selected(self) -> list[core.Job]:
+        rows = sorted({i.row() for i in self.table.selectedIndexes()})
+        with self.store.lock:
+            return [self.store.jobs[r] for r in rows if r < len(self.store.jobs)]
+
+    def _add(self, paths):
+        n = 0
+        for p in paths:
+            p = Path(p)
+            files = [p] if p.is_file() else [f for f in p.rglob("*") if f.suffix.lower() in (".step", ".stp", ".stl", ".3mf")]
+            for f in files:
+                self.store.add(str(f), self.settings.value())
+                n += 1
+        self.status.setText(f"{n} Auftrag/Aufträge hinzugefügt")
+        self._refresh()
+
+    def _add_files(self):
+        fs, _ = QFileDialog.getOpenFileNames(self, "CAD-/Druckdateien", "", "CAD/3MF (*.step *.stp *.stl *.3mf)")
+        self._add(fs)
+
+    def _add_folder(self):
+        d = QFileDialog.getExistingDirectory(self, "Ordner mit STEP-Dateien")
+        if d:
+            self._add([d])
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        self._add([u.toLocalFile() for u in e.mimeData().urls()])
+
+    def _force(self):
+        self.runner.user_paused = False
+        self.runner.force_run = True
+        self._refresh()
+
+    def _toggle_pause(self):
+        self.runner.user_paused = not self.runner.user_paused
+        if self.runner.user_paused:
+            self.runner.force_run = False
+        self._refresh()
+
+    def _cancel(self):
+        for j in self._selected():
+            if j is self.runner.job:
+                self.runner.cancel_current()
+            elif j.state in ("wartend", "pausiert"):
+                j.state = "abgebrochen"
+        self.store.save()
+        self._refresh()
+
+    def _retry(self):
+        for j in self._selected():
+            if j is not self.runner.job:
+                j.state, j.message = "wartend", ""
+        self.store.save()
+        self._refresh()
+
+    def _remove(self):
+        with self.store.lock:
+            for j in self._selected():
+                if j is not self.runner.job:
+                    self.store.jobs.remove(j)
+        self.store.save()
+        self._refresh()
+
+    def _open_output(self, *_):
+        sel = self._selected()
+        d = core.output_dir_for(self.cfg, sel[0]) if sel else Path(self.cfg["output"])
+        if d.exists():
+            os.startfile(str(d))
+
+    # ------------------------------------------------------------------ Einstellungen
+    def _settings_tab(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.settings = RenderSettings()
+        self.settings.load(self.cfg["render"])
+        v.addWidget(self.settings)
+        h = QHBoxLayout()
+        save = QPushButton("Als Standard speichern")
+        save.clicked.connect(self._save_render)
+        apply_sel = QPushButton("Auf ausgewählte Aufträge anwenden")
+        apply_sel.clicked.connect(self._apply_to_selected)
+        h.addWidget(save)
+        h.addWidget(apply_sel)
+        h.addStretch()
+        v.addLayout(h)
+        v.addStretch()
+        return w
+
+    def _save_render(self):
+        self.cfg["render"] = self.settings.value()
+        core.save_config(self.cfg)
+        self.status.setText("Render-Einstellungen gespeichert")
+
+    def _apply_to_selected(self):
+        for j in self._selected():
+            if j.state != "läuft":
+                j.settings = self.settings.value()
+                j.state = "wartend"
+        self.store.save()
+        self._refresh()
+
+    # ------------------------------------------------------------------ Automatik
+    def _auto_tab(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        c = self.cfg
+        g1 = QGroupBox("Ordner überwachen – neue und geänderte STEP-Dateien automatisch rendern")
+        f1 = QFormLayout(g1)
+        self.watch_on = QCheckBox("Überwachung aktiv")
+        self.folders = QListWidget()
+        self.folders.addItems(c["watch"]["folders"])
+        fb = QHBoxLayout()
+        b_add = QPushButton("Ordner hinzufügen …")
+        b_add.clicked.connect(lambda: (d := QFileDialog.getExistingDirectory(self, "Ordner")) and self.folders.addItem(d))
+        b_del = QPushButton("Entfernen")
+        b_del.clicked.connect(lambda: [self.folders.takeItem(self.folders.row(i)) for i in self.folders.selectedItems()])
+        fb.addWidget(b_add)
+        fb.addWidget(b_del)
+        fb.addStretch()
+        self.patterns = QLineEdit(" ".join(c["watch"]["patterns"]))
+        self.exclude = QLineEdit("; ".join(c["watch"]["exclude"]))
+        self.min_age = QSpinBox()
+        self.min_age.setRange(0, 1440)
+        self.min_age.setSuffix(" min unverändert")
+        f1.addRow(self.watch_on)
+        f1.addRow("Ordner", self.folders)
+        f1.addRow("", self._wrap(fb))
+        f1.addRow("Dateimuster", self.patterns)
+        f1.addRow("Ausnehmen (Pfadteile)", self.exclude)
+        f1.addRow("Erst rendern nach", self.min_age)
+        g3 = QGroupBox("Programm && Updates")
+        f3 = QFormLayout(g3)
+        self.upd_check = QCheckBox("Bei jedem Start auf Updates prüfen (GitHub)")
+        self.upd_auto = QCheckBox("Updates automatisch einspielen, sobald kein Render läuft")
+        self.upd_label = QLabel(f"Version {update.current_version()}")
+        b_upd = QPushButton("Jetzt nach Updates suchen")
+        b_upd.clicked.connect(lambda: self.check_updates(manual=True))
+        self.autostart = QCheckBox("Mit Windows starten (im Infobereich) – dann rendert er ab dem PC-Start")
+        f3.addRow(self.autostart)
+        f3.addRow(self.upd_check)
+        f3.addRow(self.upd_auto)
+        f3.addRow(self.upd_label, b_upd)
+        g2 = QGroupBox("Leistung – wann gerendert werden darf")
+        f2 = QFormLayout(g2)
+        self.m_load = QRadioButton("Immer rendern – kurz pausieren, wenn ICH GPU/CPU stark nutze (empfohlen)")
+        self.m_idle = QRadioButton("Nur im Leerlauf (keine Eingabe)")
+        self.m_always = QRadioButton("Immer, ohne Rücksicht (niedrige Priorität)")
+        self.gpu = QSpinBox()
+        self.gpu.setRange(5, 100)
+        self.gpu.setSuffix(" % GPU durch andere Programme")
+        self.pause_after = QSpinBox()
+        self.pause_after.setRange(1, 600)
+        self.pause_after.setSuffix(" s Last, dann Pause")
+        self.resume_after = QSpinBox()
+        self.resume_after.setRange(1, 3600)
+        self.resume_after.setSuffix(" s ohne Last, dann weiter")
+        self.m_manual = QRadioButton("Nur auf Knopfdruck")
+        self.idle_min = QSpinBox()
+        self.idle_min.setRange(1, 240)
+        self.idle_min.setSuffix(" min ohne Maus/Tastatur")
+        self.fullscreen = QCheckBox("Anhalten, solange eine Vollbild-Anwendung im Vordergrund ist")
+        self.procs = QLineEdit()
+        self.cpu = QSpinBox()
+        self.cpu.setRange(10, 100)
+        self.cpu.setSuffix(" % CPU durch andere Programme")
+        self.night_on = QCheckBox("Modus Leerlauf: nachts trotzdem rendern, von")
+        self.night_from = QTimeEdit()
+        self.night_to = QTimeEdit()
+        nh = QHBoxLayout()
+        nh.addWidget(self.night_on)
+        nh.addWidget(self.night_from)
+        nh.addWidget(QLabel("bis"))
+        nh.addWidget(self.night_to)
+        nh.addStretch()
+        self.release = QSpinBox()
+        self.release.setRange(1, 240)
+        self.release.setSuffix(" min Pause -> Blender beenden, GPU-Speicher frei")
+        for wd in (self.m_load, self.m_idle, self.m_always, self.m_manual):
+            f2.addRow(wd)
+        f2.addRow("Pausieren ab (GPU)", self.gpu)
+        f2.addRow("Pausieren nach", self.pause_after)
+        f2.addRow("Fortsetzen nach", self.resume_after)
+        f2.addRow("Leerlauf ab (nur Modus Leerlauf)", self.idle_min)
+        f2.addRow(self.fullscreen)
+        f2.addRow("Immer pausieren bei Programmen", self.procs)
+        f2.addRow("Pausieren ab (CPU)", self.cpu)
+        f2.addRow(self._wrap(nh))
+        f2.addRow("Lange Pause", self.release)
+        save = QPushButton("Speichern")
+        save.clicked.connect(self._save_auto)
+        v.addWidget(g1)
+        v.addWidget(g2)
+        v.addWidget(g3)
+        v.addWidget(save, alignment=Qt.AlignLeft)
+        v.addStretch()
+        self._load_auto()
+        return w
+
+    @staticmethod
+    def _wrap(layout):
+        w = QWidget()
+        layout.setContentsMargins(0, 0, 0, 0)
+        w.setLayout(layout)
+        return w
+
+    def _load_auto(self):
+        from PySide6.QtCore import QTime
+        c = self.cfg
+        self.watch_on.setChecked(c["watch"]["enabled"])
+        self.min_age.setValue(c["watch"]["min_age_minutes"])
+        p = c["power"]
+        {"load": self.m_load, "idle": self.m_idle, "always": self.m_always, "manual": self.m_manual}[p["mode"]].setChecked(True)
+        self.idle_min.setValue(p["idle_minutes"])
+        self.gpu.setValue(p["pause_gpu_percent"])
+        self.pause_after.setValue(p["pause_after_seconds"])
+        self.resume_after.setValue(p["resume_after_seconds"])
+        self.fullscreen.setChecked(p["pause_fullscreen"])
+        self.procs.setText(", ".join(p["pause_processes"]))
+        self.cpu.setValue(p["pause_cpu_percent"])
+        self.night_on.setChecked(p["night_enabled"])
+        self.night_from.setTime(QTime.fromString(p["night_from"], "HH:mm"))
+        self.night_to.setTime(QTime.fromString(p["night_to"], "HH:mm"))
+        self.release.setValue(p["release_gpu_after_minutes"])
+        self.autostart.setChecked(_autostart_enabled())
+        self.upd_check.setChecked(c["update"]["check_on_start"])
+        self.upd_auto.setChecked(c["update"]["auto_install"])
+
+    def _save_auto(self):
+        c = self.cfg
+        c["watch"].update(enabled=self.watch_on.isChecked(),
+                          folders=[self.folders.item(i).text() for i in range(self.folders.count())],
+                          patterns=self.patterns.text().split(),
+                          exclude=[e.strip() for e in self.exclude.text().split(";") if e.strip()],
+                          min_age_minutes=self.min_age.value())
+        c["power"].update(mode="load" if self.m_load.isChecked() else "idle" if self.m_idle.isChecked() else "always" if self.m_always.isChecked() else "manual",
+                          idle_minutes=self.idle_min.value(), pause_gpu_percent=self.gpu.value(),
+                          pause_after_seconds=self.pause_after.value(), resume_after_seconds=self.resume_after.value(), pause_fullscreen=self.fullscreen.isChecked(),
+                          pause_processes=[x.strip().lower().removesuffix(".exe") for x in self.procs.text().split(",") if x.strip()],
+                          pause_cpu_percent=self.cpu.value(), night_enabled=self.night_on.isChecked(),
+                          night_from=self.night_from.time().toString("HH:mm"),
+                          night_to=self.night_to.time().toString("HH:mm"),
+                          release_gpu_after_minutes=self.release.value())
+        c["update"].update(check_on_start=self.upd_check.isChecked(), auto_install=self.upd_auto.isChecked())
+        core.save_config(c)
+        _set_autostart(self.autostart.isChecked())
+        self.status.setText("Automatik & Leistung gespeichert")
+
+    # ------------------------------------------------------------------ Updates
+    def check_updates(self, manual=False):
+        """Prüft im Hintergrund; installiert automatisch, wenn erlaubt und gerade kein Render läuft."""
+        def work():
+            info = update.check()
+            msg = ""
+            if info.error:
+                msg = f"Update-Prüfung nicht möglich: {info.error}"
+            elif not info.available:
+                msg = f"Aktuell (Version {info.current})"
+            elif self.cfg["update"]["auto_install"] and not info.dirty and self.runner.job is None:
+                ok, msg = update.install()
+                info.available = ok          # True = neu gestartet werden soll
+            else:
+                msg = f"Update verfügbar ({info.behind} Änderung(en)): " + "; ".join(info.changes[:3])
+                info.available = False
+            core.log("Update: " + msg)
+            self.bridge.update_done.emit(info, msg if manual or info.available or "verfügbar" in msg else "")
+        import threading
+        threading.Thread(target=work, daemon=True).start()
+
+    # ------------------------------------------------------------------ Galerie / Protokoll
+    def _gallery_tab(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.gallery = QListWidget()
+        self.gallery.setViewMode(QListWidget.IconMode)
+        self.gallery.setIconSize(QPixmap(320, 180).size())
+        self.gallery.setResizeMode(QListWidget.Adjust)
+        self.gallery.setSpacing(8)
+        self.gallery.itemDoubleClicked.connect(lambda it: os.startfile(it.data(Qt.UserRole)))
+        v.addWidget(QLabel("Neueste Bilder (Doppelklick öffnet). Auswahl in „Aufträge“ zeigt nur diesen Auftrag."))
+        v.addWidget(self.gallery)
+        return w
+
+    def _fill_gallery(self):
+        self.gallery.clear()
+        sel = self._selected()
+        root = core.output_dir_for(self.cfg, sel[0]) if sel else Path(self.cfg["output"])
+        if not root.exists():
+            return
+        files = sorted((f for f in root.rglob("*.png") if "contact" not in f.name and "check" not in f.parts),
+                       key=lambda f: f.stat().st_mtime, reverse=True)[:60]
+        for f in files:
+            pm = QPixmap(str(f)).scaled(320, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            it = QListWidgetItem(QIcon(pm), f"{f.parent.parent.name}\n{f.parent.name}/{f.name}")
+            it.setData(Qt.UserRole, str(f))
+            self.gallery.addItem(it)
+
+    def _log_tab(self):
+        self.logview = QPlainTextEdit()
+        self.logview.setReadOnly(True)
+        self.logview.setMaximumBlockCount(3000)
+        return self.logview
+
+    # ------------------------------------------------------------------ Aktualisierung
+    def _tick(self):
+        idle = system.idle_seconds()
+        g = system.gpu_usage()
+        self.sysinfo.setText(f"Leerlauf {idle / 60:.0f} min  |  GPU {g[0]:.0f} %, {g[1] / 1024:.1f} GB" if g
+                             else f"Leerlauf {idle / 60:.0f} min")
+        try:
+            txt = core.LOG_FILE.read_text(encoding="utf-8", errors="replace").splitlines()[-400:]
+            if txt and (self.logview.blockCount() < 2 or not self.logview.toPlainText().endswith(txt[-1])):
+                self.logview.setPlainText("\n".join(txt))
+                self.logview.verticalScrollBar().setValue(self.logview.verticalScrollBar().maximum())
+        except OSError:
+            pass
+
+    def _on_update(self, info, msg):
+        if msg:
+            self.upd_label.setText(msg[:90])
+            self.status.setText(msg)
+        if info.available and "Aktualisiert" in msg:
+            import subprocess
+            subprocess.Popen([str(Path(sys.executable).with_name("pythonw.exe")),
+                            str(Path(__file__).with_suffix(".pyw")), "--tray"], cwd=str(core.ROOT),
+                           creationflags=system.CREATE_NO_WINDOW)
+            self.runner.stop()
+            self.store.save()
+            QApplication.instance().quit()
+
+    def _refresh(self):
+        r = self.runner
+        self.status.setText(f"Dienst: {r.status}")
+        self.pause_btn.setText("Fortsetzen" if r.user_paused else "Pause")
+        with self.store.lock:
+            jobs = list(self.store.jobs)
+        sel_rows = {i.row() for i in self.table.selectedIndexes()}
+        self.table.setRowCount(len(jobs))
+        for row, j in enumerate(jobs):
+            vals = [j.name + ("  (auto)" if j.auto else ""), j.state, str(j.images), j.message,
+                    str(Path(j.source).parent)]
+            for col, val in enumerate(vals):
+                it = self.table.item(row, col)
+                if it is None:
+                    it = QTableWidgetItem()
+                    self.table.setItem(row, col, it)
+                if it.text() != val:
+                    it.setText(val)
+                if col == 1:
+                    it.setForeground(QColor(STATE_COLOURS.get(j.state, "#000")))
+        self.table.resizeColumnToContents(0)
+        for row in sel_rows:
+            if row < len(jobs):
+                self.table.selectRow(row)
+
+    def closeEvent(self, e):
+        e.ignore()
+        self.hide()
+
+
+# --------------------------------------------------------------------------- Autostart
+
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def _autostart_cmd() -> str:
+    pyw = Path(sys.executable).with_name("pythonw.exe")
+    return f'"{pyw}" "{Path(__file__).with_suffix(".pyw")}" --tray'
+
+
+def _autostart_enabled() -> bool:
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            winreg.QueryValueEx(k, "print-render Studio")
+            return True
+    except OSError:
+        return False
+
+
+def _set_autostart(on: bool):
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+        if on:
+            winreg.SetValueEx(k, "print-render Studio", 0, winreg.REG_SZ, _autostart_cmd())
+        else:
+            try:
+                winreg.DeleteValue(k, "print-render Studio")
+            except OSError:
+                pass
+
+
+# --------------------------------------------------------------------------- Dark Mode
+
+def apply_dark(app: QApplication):
+    from PySide6.QtGui import QPalette
+    app.setStyle("Fusion")
+    pal = QPalette()
+    c = {
+        QPalette.Window: "#1E1F22", QPalette.WindowText: "#E6E6E6", QPalette.Base: "#16171A",
+        QPalette.AlternateBase: "#222428", QPalette.ToolTipBase: "#2B2D31", QPalette.ToolTipText: "#E6E6E6",
+        QPalette.Text: "#E6E6E6", QPalette.Button: "#2B2D31", QPalette.ButtonText: "#E6E6E6",
+        QPalette.BrightText: "#FF5C5C", QPalette.Highlight: "#7B3FE4", QPalette.HighlightedText: "#FFFFFF",
+        QPalette.Link: "#A98BFF", QPalette.PlaceholderText: "#7A7D85",
+    }
+    for role, col in c.items():
+        pal.setColor(role, QColor(col))
+    for role in (QPalette.Text, QPalette.ButtonText, QPalette.WindowText):
+        pal.setColor(QPalette.Disabled, role, QColor("#6B6E75"))
+    app.setPalette(pal)
+    app.setStyleSheet("""
+        QToolTip { color: #E6E6E6; background: #2B2D31; border: 1px solid #3A3D43; }
+        QTabBar::tab { padding: 7px 14px; }
+        QTabBar::tab:selected { color: #FFFFFF; border-bottom: 2px solid #7B3FE4; }
+        QGroupBox { border: 1px solid #33363C; border-radius: 6px; margin-top: 12px; padding-top: 8px; }
+        QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #BFA8FF; }
+        QPushButton { padding: 6px 12px; border: 1px solid #3A3D43; border-radius: 5px; background: #2B2D31; }
+        QPushButton:hover { background: #34373D; }
+        QPushButton:pressed { background: #7B3FE4; }
+        QHeaderView::section { background: #26282C; color: #CFCFCF; padding: 4px; border: 0; border-right: 1px solid #33363C; }
+        QTableWidget { gridline-color: #2C2E33; }
+    """)
+
+
+# --------------------------------------------------------------------------- Start
+
+def main():
+    app = QApplication(sys.argv)
+    apply_dark(app)
+    app.setQuitOnLastWindowClosed(False)
+    app.setApplicationName("print-render Studio")
+    store = core.JobStore()
+    bridge = Bridge()
+    runner = core.Runner(store, on_change=bridge.changed.emit)
+    win = MainWindow(store, runner, bridge)
+    tray = QSystemTrayIcon(_icon(), app)
+    menu = QMenu()
+    a_show = QAction("Fenster öffnen", menu)
+    a_show.triggered.connect(lambda: (win.showNormal(), win.activateWindow()))
+    a_pause = QAction("Pause / Fortsetzen", menu)
+    a_pause.triggered.connect(win._toggle_pause)
+    a_now = QAction("Jetzt rendern", menu)
+    a_now.triggered.connect(win._force)
+    a_quit = QAction("Beenden", menu)
+
+    def quit_all():
+        if runner.job and QMessageBox.question(win, "Beenden", "Gerade läuft ein Render. Trotzdem beenden?\n"
+                                               "(Er wird beim nächsten Start fortgesetzt.)") != QMessageBox.Yes:
+            return
+        runner.stop()
+        store.save()
+        tray.hide()
+        app.quit()
+
+    a_quit.triggered.connect(quit_all)
+    for a in (a_show, a_pause, a_now):
+        menu.addAction(a)
+    menu.addSeparator()
+    menu.addAction(a_quit)
+    tray.setContextMenu(menu)
+    tray.activated.connect(lambda r: (win.showNormal(), win.activateWindow())
+                           if r == QSystemTrayIcon.DoubleClick else None)
+    bridge.changed.connect(lambda: tray.setToolTip(f"print-render Studio – {runner.status}"))
+    tray.show()
+    if "--tray" not in sys.argv:
+        win.show()
+    runner.start()
+    if not core.load_config()["autostart_initialized"]:        # erster Start: Autostart einschalten
+        cfg0 = core.load_config()
+        cfg0["autostart_initialized"] = True
+        core.save_config(cfg0)
+        win.cfg["autostart_initialized"] = True
+        _set_autostart(True)
+        win.autostart.setChecked(True)
+    if core.load_config()["update"]["check_on_start"]:
+        QTimer.singleShot(5000, win.check_updates)
+        QTimer.singleShot(6 * 3600 * 1000, lambda: win.check_updates())
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

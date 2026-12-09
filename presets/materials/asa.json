@@ -1,0 +1,6 @@
+{
+  "label": "ASA",
+  "inherits": "abs",
+  "roughness": 0.55,
+  "ior": 1.53
+}

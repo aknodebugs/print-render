@@ -1,0 +1,5 @@
+{
+  "label": "TPU for AMS",
+  "inherits": "tpu",
+  "roughness": 0.48
+}

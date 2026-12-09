@@ -1,0 +1,5 @@
+{
+  "label": "PETG Basic",
+  "inherits": "petg_hf",
+  "roughness": 0.32
+}

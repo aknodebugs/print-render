@@ -1,0 +1,104 @@
+"""STEP -> STL (binär) mit OpenCASCADE (Paket ``cadquery-ocp``), fein vernetzt fürs Slicen.
+
+Bambu Studio liest STEP nur in der Oberfläche, nicht über die Kommandozeile. Deshalb wird STEP
+vorher hier vernetzt. Läuft mit jeder Python-Umgebung, in der ``cadquery-ocp`` installiert ist:
+
+    python tools/step_to_stl.py teil.step teil.stl [--deflection 0.005] [--angle 0.05]
+
+Baugruppe in Einzelteile zerlegen (ein STL je Körper, Lage wie in der Konstruktion) samt
+``manifest.json`` mit Namen und Art (``print`` = Druckteil, ``hardware`` = Schraube, Mutter,
+Einschmelzmutter, Dummy … wird nicht gedruckt):
+
+    python tools/step_to_stl.py baugruppe.step AUSGABEORDNER --split
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+HARDWARE = re.compile(r"schraube|mutter|scheibe|einschmelz|gewindeeinsatz|insert|screw|bolt|nut|washer|"
+                      r"iso\s?\d|din\s?\d|dummy|kaufteil|magnet|lager|bearing", re.I)
+
+
+def convert(src: str, dst: str, deflection: float = 0.005, angle: float = 0.05) -> int:
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.StlAPI import StlAPI_Writer
+    from OCP.STEPControl import STEPControl_Reader
+
+    r = STEPControl_Reader()
+    if r.ReadFile(src) != IFSelect_RetDone:
+        print(f"FEHLER: STEP-Datei nicht lesbar: {src}", file=sys.stderr)
+        return 2
+    r.TransferRoots()
+    shape = r.OneShape()
+    # relative=False: Sehnenfehler absolut in mm; fein genug, dass Rundungen im G-Code rund bleiben
+    BRepMesh_IncrementalMesh(shape, deflection, False, angle, True)
+    w = StlAPI_Writer()
+    w.ASCIIMode = False
+    if not w.Write(shape, dst):
+        print("FEHLER: STL konnte nicht geschrieben werden", file=sys.stderr)
+        return 3
+    return 0
+
+
+def split(src: str, out_dir: str, deflection: float = 0.005, angle: float = 0.05) -> int:
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.StlAPI import StlAPI_Writer
+    from OCP.STEPControl import STEPControl_Reader
+    from OCP.TopAbs import TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+
+    r = STEPControl_Reader()
+    if r.ReadFile(src) != IFSelect_RetDone:
+        print(f"FEHLER: STEP-Datei nicht lesbar: {src}", file=sys.stderr)
+        return 2
+    r.TransferRoots()
+    shape = r.OneShape()
+    tr = r.WS().TransferReader()
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    parts, used = [], {}
+    e = TopExp_Explorer(shape, TopAbs_SOLID)
+    while e.More():
+        solid = e.Current()
+        e.Next()
+        ent = tr.EntityFromShapeResult(solid, 1)
+        name = ""
+        try:
+            name = ent.Name().ToCString() if ent is not None and ent.Name() is not None else ""
+        except Exception:
+            name = ""
+        name = re.sub(r"[^\w\-]+", "_", name, flags=re.U).strip("_") or "Teil"
+        used[name] = used.get(name, 0) + 1
+        if used[name] > 1:
+            name = f"{name}_{used[name]}"
+        BRepMesh_IncrementalMesh(solid, deflection, False, angle, True)
+        f = out / f"{name}.stl"
+        w = StlAPI_Writer()
+        w.ASCIIMode = False
+        if not w.Write(solid, str(f)):
+            print(f"FEHLER: {f} nicht geschrieben", file=sys.stderr)
+            return 3
+        parts.append({"name": name, "file": f.name, "kind": "hardware" if HARDWARE.search(name) else "print"})
+    (out / "manifest.json").write_text(json.dumps({"source": str(src), "parts": parts}, indent=2,
+                                                  ensure_ascii=False), encoding="utf-8")
+    print(f"{len(parts)} Körper: " + ", ".join(f"{p['name']} ({p['kind']})" for p in parts))
+    return 0
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("src")
+    ap.add_argument("dst")
+    ap.add_argument("--deflection", type=float, default=0.005, help="max. Sehnenfehler in mm")
+    ap.add_argument("--angle", type=float, default=0.05, help="max. Winkelfehler in rad")
+    ap.add_argument("--split", action="store_true", help="dst ist ein Ordner: ein STL je Körper + manifest.json")
+    a = ap.parse_args()
+    if a.split:
+        sys.exit(split(a.src, a.dst, a.deflection, a.angle))
+    sys.exit(convert(a.src, a.dst, a.deflection, a.angle))

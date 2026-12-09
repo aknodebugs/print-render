@@ -1,0 +1,7 @@
+{
+  "label": "PETG Matte",
+  "inherits": "petg_hf",
+  "roughness": 0.72,
+  "specular": 0.35,
+  "subsurface": 0.1
+}

@@ -1,0 +1,15 @@
+{
+  "label": "PLA Silk",
+  "inherits": "pla",
+  "notes": "Seidig-metallischer Glanz, Glanzlicht in Filamentfarbe getoent.",
+  "roughness": 0.15,
+  "roughness_variation": 0.04,
+  "specular": 0.8,
+  "specular_tint": 0.9,
+  "metallic": 0.6,
+  "subsurface": 0.04,
+  "micro_bump": {
+    "strength": 0.05,
+    "size_mm": 0.3
+  }
+}

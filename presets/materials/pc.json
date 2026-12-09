@@ -1,0 +1,9 @@
+{
+  "label": "PC",
+  "notes": "Hart, glatt, leicht durchscheinend (n ~ 1.585).",
+  "roughness": 0.28,
+  "specular": 0.6,
+  "ior": 1.585,
+  "subsurface": 0.15,
+  "subsurface_radius_mm": 0.8
+}

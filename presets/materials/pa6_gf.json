@@ -1,0 +1,6 @@
+{
+  "label": "PA6-GF",
+  "inherits": "generic_gf",
+  "roughness": 0.74,
+  "sheen": 0.15
+}

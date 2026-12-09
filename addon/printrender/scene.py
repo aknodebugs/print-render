@@ -1,0 +1,325 @@
+"""Mood-Szene (Studio-Hohlkehle oder Schreibtisch mit Deko), Licht, Kameras, Renderablauf (bpy).
+
+Die Umgebung hängt an einem "Rig" (Empty) in der Teilmitte; für jede Standbild-Ansicht wird es um Z
+auf die Kamera gedreht (wie ein Fotograf, der das Teil dreht): jede Seite bekommt dieselbe
+Ausleuchtung, die Deko steht immer im Hintergrund.
+"""
+from __future__ import annotations
+
+import math
+import time
+from pathlib import Path
+
+import bpy
+import numpy as np
+from mathutils import Euler, Vector
+
+import zlib
+from dataclasses import replace as _replace
+
+from mathutils import Matrix
+
+from . import arrange as arr
+from . import blender_build as bb
+from .blender_materials import srgb_to_linear
+from .moods import LAYOUT_LABELS, View, resolution, view_direction
+from .threemf import parse_hex_colour
+
+MM = 0.001
+
+
+def _lin(colour: str, mood: dict | None = None) -> tuple[float, float, float]:
+    """'#RRGGBB' oder 'accent1'/'accent2' (Akzentfarben des Moods) -> lineares RGB."""
+    if mood is not None and isinstance(colour, str) and colour.startswith("accent"):
+        acc = mood.get("accent") or ["#9B30FF", "#FF2D95"]
+        i = int(colour[6:] or 1) - 1
+        colour = acc[min(i, len(acc) - 1)]
+    r, g, b, _ = parse_hex_colour(colour)
+    return tuple(srgb_to_linear(c) for c in (r, g, b))
+
+
+# --------------------------------------------------------------------------- Hohlkehle
+
+def _cyclorama(size: float, cfg: dict) -> bpy.types.Object:
+    """Boden -> Viertelkreis -> Rückwand, entlang X extrudiert (Masse in Vielfachen der Teilgrösse)."""
+    y0 = size * cfg.get("behind", 1.3)
+    r = size * cfg.get("radius", 3.0)
+    h = size * cfg.get("height", 9.0)
+    w = size * cfg.get("width", 16.0)
+    front = size * cfg.get("front", 10.0)
+    prof = [(-front, 0.0)]
+    prof += [(y0 - (y0 + front) * t, 0.0) for t in (0.66, 0.33)][::-1]
+    prof.append((y0, 0.0))
+    for i in range(1, 17):
+        t = math.pi / 2 * i / 16
+        prof.append((y0 + r * math.sin(t), r - r * math.cos(t)))
+    prof.append((y0 + r, h))
+    prof.sort(key=lambda p: (p[1], p[0]))   # monoton: erst Boden, dann Bogen, dann Wand
+    xs = (-w / 2, 0.0, w / 2)
+    verts = [(x, y, z) for (y, z) in prof for x in xs]
+    nx = len(xs)
+    faces = [(i * nx + j, i * nx + j + 1, (i + 1) * nx + j + 1, (i + 1) * nx + j)
+             for i in range(len(prof) - 1) for j in range(nx - 1)]
+    me = bpy.data.meshes.new("backdrop")
+    me.from_pydata(verts, [], faces)
+    me.shade_smooth()
+    ob = bpy.data.objects.new("backdrop", me)
+    bpy.context.scene.collection.objects.link(ob)
+
+    mat = bpy.data.materials.new("backdrop")
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (*_lin(cfg.get("colour", "#D6D6D9")), 1)
+    bsdf.inputs["Roughness"].default_value = cfg.get("roughness", 0.55)
+    bsdf.inputs["Specular IOR Level"].default_value = 0.3
+    me.materials.append(mat)
+    return ob
+
+
+def build_mood(mood: dict, lo: Vector, hi: Vector) -> bpy.types.Object:
+    """Umgebung + Licht um das Teil aufbauen. Rückgabe: Rig-Empty (Teilmitte am Boden)."""
+    sc = bpy.context.scene
+    size = max((hi - lo).length, 0.01)
+    centre = (lo + hi) / 2
+    radius = max(hi.x - lo.x, hi.y - lo.y) / 2
+    rig = bpy.data.objects.new("mood_rig", None)
+    rig.location = (centre.x, centre.y, 0.0)
+    sc.collection.objects.link(rig)
+    col = lambda c: _lin(c, mood)  # noqa: E731
+
+    env = mood.get("environment") or {"type": "cyclorama"}
+    if env.get("type", "cyclorama") == "cyclorama":
+        bd = _cyclorama(size, env)
+        bd.parent = rig
+    else:
+        from .decor import build_desk
+        build_desk(rig, env, radius, col)
+
+    # Produktlicht: Abstand und Leistung skalieren mit der Teilgrösse (gleiche Helligkeit am Teil)
+    gain = mood.get("light_gain", 1.0)
+    d = size * 1.6
+    target = Vector((0, 0, centre.z))
+    for l in mood.get("lights", []):
+        v = Vector(l["direction"]).normalized() * d * l.get("distance", 1.0)
+        ob = bb._area_light(f"light_{l.get('name', 'l')}", target + v, target,
+                            l["power"] * v.length ** 2 * gain, size * l.get("size", 1.0),
+                            col(l.get("colour", "#FFFFFF")),
+                            size * l["size_y"] if l.get("size_y") else None, l.get("spread"))
+        ob.parent = rig
+    # Raumlicht in echten Massen (Meter, Watt): beleuchtet Tisch und Deko
+    for l in mood.get("room_lights", []):
+        loc = Vector(l["location"])
+        tgt = Vector(l.get("target", (0, 0, 0)))
+        ob = bb._area_light(f"room_{l.get('name', 'l')}", loc, tgt, l["power"] * gain,
+                            l.get("size", 0.5), col(l.get("colour", "#FFFFFF")), l.get("size_y"),
+                            l.get("spread"))
+        ob.parent = rig
+
+    wcfg = mood.get("world") or {}
+    world = None
+    if wcfg.get("hdri"):
+        from . import assets
+        tint = col(wcfg["tint"]) if wcfg.get("tint") else None
+        world = assets.hdri_world(wcfg["hdri"], wcfg.get("strength", 0.5) * gain,
+                                  wcfg.get("rotation", 0.0), tint)
+    if world is None:
+        world = sc.world or bpy.data.worlds.new("mood")
+        sc.world = world
+        world.use_nodes = True
+        bg = world.node_tree.nodes["Background"]
+        bg.inputs["Color"].default_value = (*col(wcfg.get("colour", "#FFFFFF")), 1)
+        bg.inputs["Strength"].default_value = wcfg.get("strength", 0.2)
+
+    sc.view_settings.view_transform = "AgX"
+    look = mood.get("look")
+    if look:
+        try:
+            sc.view_settings.look = look
+        except TypeError:
+            print(f"Hinweis: Look '{look}' gibt es in dieser Blender-Version nicht.")
+    sc.view_settings.exposure = mood.get("exposure", 0.0)
+    from . import camera_look
+    camera_look.apply(mood)
+    return rig
+
+
+def clear_rig(rig):
+    if rig is None:
+        return
+    for ob in list(rig.children_recursive):
+        bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.data.objects.remove(rig, do_unlink=True)
+
+
+def aim_rig(rig, camera_dir: Vector):
+    """Umgebung so drehen, dass die Kamera (Richtung vom Teil aus) "vorne" (-Y) steht."""
+    v = Vector((camera_dir.x, camera_dir.y, 0))
+    rig.rotation_euler = Euler((0, 0, math.atan2(v.x, -v.y) if v.length > 1e-6 else 0.0))
+
+
+# --------------------------------------------------------------------------- Kamera
+
+def _corners(lo: Vector, hi: Vector):
+    return [Vector((x, y, z)) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
+
+
+def fit_camera(name: str, lo: Vector, hi: Vector, direction: Vector, lens_mm: float,
+               aspect: float, margin: float = 1.2) -> bpy.types.Object:
+    """Kamera aus `direction` so weit weg, dass alle 8 Box-Ecken mit Rand ins Bild passen."""
+    target = (lo + hi) / 2
+    fwd = -direction.normalized()                         # Blickrichtung
+    up_ref = Vector((0, 0, 1)) if abs(fwd.z) < 0.99 else Vector((0, 1, 0))
+    right = fwd.cross(up_ref).normalized()
+    up = right.cross(fwd).normalized()
+    sensor = 36.0
+    tan_w = sensor / 2 / lens_mm if aspect >= 1 else sensor / 2 / lens_mm * aspect
+    tan_h = tan_w / aspect
+    dist = 0.0
+    for c in _corners(lo, hi):
+        rel = c - target
+        x, y, z = rel.dot(right), rel.dot(up), rel.dot(-fwd)   # z: Richtung Kamera
+        dist = max(dist, z + abs(x) * margin / tan_w, z + abs(y) * margin / tan_h)
+    cam = bb.add_camera(name, target - fwd * dist, target, lens_mm)
+    cam.data.sensor_fit = "HORIZONTAL" if aspect >= 1 else "VERTICAL"
+    if aspect < 1:
+        cam.data.sensor_height = sensor
+    return cam
+
+
+def view_camera(view: View, objs, lo, hi, lens_mm, aspect, seam_target=None, margin=1.2):
+    if view.kind == "detail":
+        return bb.closeup_camera(objs, lo, hi, field_mm=14.0)
+    if view.kind == "seam":
+        return seam_target() if seam_target else None
+    d = Vector(view_direction(view.azimuth, view.elevation))
+    return fit_camera(f"cam_{view.key}", lo, hi, d, lens_mm, aspect, margin)
+
+
+def set_dof(cam, lo: Vector, hi: Vector, mood: dict, res_x: int, enabled=True):
+    """Schärfentiefe wie beim Produktfotografen: Fokus knapp vor der Teilmitte, Blende so weit
+    geschlossen, dass das ganze Teil scharf ist (Unschärfekreis <= max_blur_px an Vorder- und
+    Hinterkante, Standard 1 px: das Teil ist knackscharf), aber nicht weiter als nötig – der Hintergrund bleibt weich.
+    Die Mood-Blende ist die offenste erlaubte Blende."""
+    dof = mood.get("dof")
+    cam.data.dof.use_dof = bool(dof) and enabled
+    if not cam.data.dof.use_dof:
+        return
+    target = (lo + hi) / 2
+    view = (target - cam.location).normalized()
+    depths = [(c - cam.location).dot(view) for c in _corners(lo, hi)]
+    near, far = min(depths), max(depths)
+    s = (near + far) / 2 - (far - near) * 0.1          # etwas nach vorne: vorne fällt mehr auf
+    f = cam.data.lens / 1000.0
+    coc = cam.data.sensor_width / 1000.0 / res_x * dof.get("max_blur_px", 1.0)  # zul. Unschärfe am Teilrand
+    need = 0.0
+    for d in (near, far):
+        need = max(need, f * f * abs(d - s) / (coc * d * max(s - f, 1e-6)))
+    cam.data.dof.focus_distance = s
+    cam.data.dof.aperture_fstop = float(min(22.0, max(dof.get("fstop", 5.6), need)))
+
+
+# --------------------------------------------------------------------------- Variation
+
+VARIATION = {           # Standard; im Mood unter "variation" änderbar, {"enabled": false} schaltet ab
+    "azimuth_deg": 7.0,     # ± Drehung um das Teil
+    "elevation_deg": 3.5,   # ± Kamerahöhe
+    "lens": 0.08,           # ± relative Brennweite (Bildausschnitt bleibt passend)
+    "margin": 0.06,         # ± relativer Rand
+    "exposure_ev": 0.15,    # ± Belichtung
+    "light_deg": 12.0,      # ± Drehung des Lichtaufbaus
+}
+
+
+def variation(mood: dict, key: str) -> dict:
+    """Kleine, natürliche Abweichung je Bild, wie beim Fotografen von Hand: nie exakt gleich, aber
+    reproduzierbar (gleiche Datei + Ansicht -> gleiche Abweichung)."""
+    cfg = {**VARIATION, **(mood.get("variation") or {})}
+    if cfg.get("enabled", True) is False:
+        return {k: 0.0 for k in VARIATION}
+    rng = np.random.default_rng(zlib.crc32(key.encode("utf-8")))
+    # Dreiecksverteilung: meist kleine, selten die volle Abweichung
+    return {k: float(cfg[k] * rng.triangular(-1, 0, 1)) for k in VARIATION}
+
+
+def _varied_view(view: View, v: dict) -> View:
+    elev = view.elevation + v["elevation_deg"]
+    elev = min(elev, 89.0) if view.elevation < 89 else 90.0 - abs(v["elevation_deg"])
+    return _replace(view, azimuth=view.azimuth + v["azimuth_deg"], elevation=max(2.0, elev))
+
+
+# --------------------------------------------------------------------------- Ablauf
+
+def render_views(objs, mood: dict, layouts: list[str], views: list[View], formats: list[str],
+                 quality: str, out_dir: Path, seam_mm=None, offset_mm=None,
+                 samples: int | None = None, log=print, skip_existing: bool = False) -> list[Path]:
+    """Anordnungen × Ansichten × Formate rendern. Rückgabe: geschriebene Dateien.
+    skip_existing: vorhandene Bilder nicht neu rechnen (Fortsetzen nach Abbruch).
+
+    Dateien: <anordnung>_<ansicht>[_9x16].png; Detail/Naht nur in der Druck-Lage (upright).
+    """
+    from .moods import QUALITY
+    out_dir.mkdir(parents=True, exist_ok=True)
+    spp = samples or QUALITY[quality]["samples"]
+    parts = arr.prepare(objs)
+    written = []
+    for layout in layouts:
+        t0 = time.perf_counter()
+        if not arr.apply(layout, parts, log=log):
+            log(f"Anordnung '{layout}' passt nicht zu diesem Teil – übersprungen")
+            continue
+        log(f"Anordnung {LAYOUT_LABELS.get(layout, layout)} ({time.perf_counter() - t0:.1f} s Physik)")
+        visible = [o for o in objs if not o.hide_render]
+        lo, hi = bb.world_bbox(visible)
+        target = (lo + hi) / 2
+        rig = build_mood(mood, lo, hi)
+        for view in views:
+            if view.kind in ("detail", "seam") and layout != "upright":
+                continue
+            for fmt in formats:
+                res = resolution(fmt, quality)
+                aspect = res[0] / res[1]
+                seam_fn = None
+                if view.kind == "seam":
+                    if seam_mm is None:
+                        continue
+                    seam_fn = lambda: bb.seam_camera(seam_mm, offset_mm, lo, hi)  # noqa: E731
+                var = variation(mood, f"{out_dir.parent.name}|{layout}|{view.key}|{fmt}")
+                full = view.kind == "full"
+                v_view = _varied_view(view, var) if full else view
+                lens = mood["lens_mm"] * (1 + var["lens"]) if full else mood["lens_mm"]
+                margin = mood.get("frame_margin", 1.2) * (1 + var["margin"]) if full else mood.get("frame_margin", 1.2)
+                if full:
+                    # wie beim Fotografen: kleine Teile eng, grosse mit mehr Raum (Kamera weiter hinten,
+                    # mehr vom Zimmer sichtbar). Bezug: 100 mm grosses Teil.
+                    size_m = max((hi - lo).length, 1e-3)
+                    margin *= min(1.4, max(0.85, (size_m / 0.1) ** 0.18))
+                cam = view_camera(v_view, visible, lo, hi, lens, aspect, seam_fn, margin)
+                if cam is None:
+                    continue
+                aim_rig(rig, Matrix.Rotation(math.radians(var["light_deg"]), 3, "Z") @ (cam.location - target))
+                vs = bpy.context.scene.view_settings
+                base_ev = vs.exposure
+                vs.exposure = base_ev + var["exposure_ev"]
+                set_dof(cam, lo, hi, mood, res[0], enabled=view.kind == "full")
+                if view.kind == "full":
+                    # Objektivverschiebung: Teil tiefer im Bild, mehr Hintergrund/Deko sichtbar
+                    # (Blender misst die Verschiebung an der längeren Bildkante; hier: Anteil der Bildhöhe)
+                    cam.data.shift_y = mood.get("frame_shift", 0.0) * res[1] / max(res)
+                suffix = "" if fmt == "16:9" else "_" + fmt.replace(":", "x")
+                f = out_dir / f"{layout}_{view.key}{suffix}.png"
+                if skip_existing and f.is_file() and f.stat().st_size > 0:
+                    log(f"Bild {f.name:<34} vorhanden, übersprungen")
+                    written.append(f)
+                    vs.exposure = base_ev
+                    bpy.data.objects.remove(cam, do_unlink=True)
+                    continue
+                t = time.perf_counter()
+                bb.render_still(cam, f, res=res, samples=spp, view_transform=None,
+                                noise_threshold=QUALITY[quality]["noise"])
+                vs.exposure = base_ev
+                log(f"Bild {f.name:<34} {res[0]}x{res[1]}  {time.perf_counter() - t:.1f} s")
+                written.append(f)
+                bpy.data.objects.remove(cam, do_unlink=True)
+        clear_rig(rig)
+    arr.reset(parts)
+    return written

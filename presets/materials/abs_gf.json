@@ -1,0 +1,5 @@
+{
+  "label": "ABS-GF",
+  "inherits": "generic_gf",
+  "ior": 1.53
+}

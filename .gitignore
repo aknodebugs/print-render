@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+output/
+assets/
+result.json
+slice/
+*.log
+.claude/

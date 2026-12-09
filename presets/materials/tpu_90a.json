@@ -1,0 +1,5 @@
+{
+  "label": "TPU 90A",
+  "inherits": "tpu",
+  "roughness": 0.56
+}

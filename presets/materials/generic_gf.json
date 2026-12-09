@@ -1,0 +1,18 @@
+{
+  "label": "Glasfaser-Filament (allgemein)",
+  "inherits": "generic_cf",
+  "notes": "Matt; Glasfasern als feine, kaum sichtbare helle Striche.",
+  "roughness": 0.66,
+  "colour": {
+    "saturation": 0.85,
+    "value": 0.95
+  },
+  "fibres": {
+    "density": 0.02,
+    "size_mm": 0.03,
+    "aspect": 4.0,
+    "roughness": 0.4,
+    "specular": 0.5,
+    "brightness": 1.05
+  }
+}

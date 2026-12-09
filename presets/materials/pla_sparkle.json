@@ -1,0 +1,17 @@
+{
+  "label": "PLA Sparkle",
+  "inherits": "pla",
+  "notes": "Matte Basis mit einzelnen Glitzerplaettchen.",
+  "roughness": 0.55,
+  "specular": 0.4,
+  "subsurface": 0.03,
+  "flakes": {
+    "density": 0.03,
+    "size_mm": 0.03,
+    "brightness": 1.8,
+    "tint": 0.5,
+    "metallic": 1.0,
+    "roughness": 0.12,
+    "tilt": 0.8
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "label": "PET-CF",
+  "inherits": "petg_cf",
+  "notes": "Wie PETG-CF, etwas feiner und gleichmaessiger.",
+  "roughness": 0.62,
+  "micro_bump": {
+    "strength": 0.15,
+    "size_mm": 0.12
+  }
+}

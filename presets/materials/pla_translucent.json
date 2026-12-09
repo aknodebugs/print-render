@@ -1,0 +1,11 @@
+{
+  "label": "PLA Translucent",
+  "inherits": "pla",
+  "notes": "Durchscheinend; innere Bahnen schimmern durch.",
+  "roughness": 0.25,
+  "transmission": 0.85,
+  "subsurface": 0.0,
+  "colour": {
+    "min_albedo": 0.05
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "label": "PLA Wood",
+  "inherits": "pla_matte",
+  "notes": "Holzfasern: matte, leicht raue Oberflaeche mit dunkleren Fasern.",
+  "roughness": 0.74,
+  "micro_bump": {
+    "strength": 0.22,
+    "size_mm": 0.1
+  },
+  "speckle": {
+    "density": 0.12,
+    "size_mm": 0.05,
+    "aspect": 3.0,
+    "value": 0.62
+  }
+}

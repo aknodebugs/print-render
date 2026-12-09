@@ -1,0 +1,437 @@
+"""Schreibtisch-Umgebung mit Deko, prozedural und offline (bpy).
+
+Alles in echten Massen (Meter). Koordinaten im "Rig"-System: Teil-Mitte im Ursprung,
+Kamera bei -Y. Deko steht hinter bzw. seitlich vom Teil und wird um die Teilgrösse nach
+aussen geschoben, damit nichts ins Teil ragt; mit Schärfentiefe bleibt sie weich im Hintergrund.
+"""
+from __future__ import annotations
+
+import math
+
+import bmesh
+import bpy
+import numpy as np
+
+# ------------------------------------------------------------------ Materialien
+
+
+def _mat(name, colour, rough=0.5, **kw):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*colour, 1)
+    b.inputs["Roughness"].default_value = rough
+    for k, v in kw.items():
+        b.inputs[k].default_value = v
+    return m
+
+
+def _emit(name, colour, strength):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (*colour, 1)
+    em.inputs["Strength"].default_value = strength
+    nt.links.new(em.outputs[0], out.inputs[0])
+    return m
+
+
+def _gradient_emit(name, c1, c2, strength):
+    """Bildschirm: Verlauf zwischen zwei Farben über die Breite (lokale X-Koordinate)."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    em = nt.nodes.new("ShaderNodeEmission")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (*c1, 1)
+    ramp.color_ramp.elements[1].color = (*c2, 1)
+    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    nt.links.new(sep.outputs["X"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], em.inputs["Color"])
+    em.inputs["Strength"].default_value = strength
+    nt.links.new(em.outputs[0], out.inputs[0])
+    return m
+
+
+WOODS = {   # (helle Maserung, dunkle Maserung) sRGB
+    "oak": ((0.72, 0.54, 0.35), (0.52, 0.35, 0.20)),
+    "walnut": ((0.42, 0.27, 0.18), (0.22, 0.13, 0.08)),
+    "white": ((0.90, 0.89, 0.87), (0.86, 0.85, 0.83)),
+    "black": ((0.075, 0.075, 0.08), (0.05, 0.05, 0.055)),
+}
+
+
+def _lin3(c):
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
+
+
+def wood_material(kind: str):
+    """Holzplatte mit Maserung (Wellentextur + Rauschen), leicht lackiert."""
+    light, dark = (_lin3(c) for c in WOODS.get(kind, WOODS["oak"]))
+    m = bpy.data.materials.new(f"desk_{kind}")
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1.0, 9.0, 1.0)      # Maserung längs X, fein in Y
+    wave = nt.nodes.new("ShaderNodeTexWave")
+    wave.wave_type = "BANDS"
+    wave.bands_direction = "Y"
+    wave.inputs["Scale"].default_value = 3.0
+    wave.inputs["Distortion"].default_value = 6.0
+    wave.inputs["Detail"].default_value = 4.0
+    wave.inputs["Detail Roughness"].default_value = 0.6
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 6.0
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (*dark, 1)
+    ramp.color_ramp.elements[1].color = (*light, 1)
+    ramp.color_ramp.elements[0].position = 0.2
+    ramp.color_ramp.elements[1].position = 0.85
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "FLOAT"
+    mix.inputs[0].default_value = 0.25
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    nt.links.new(mp.outputs["Vector"], wave.inputs["Vector"])
+    nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
+    nt.links.new(wave.outputs["Fac"], mix.inputs[2])
+    nt.links.new(noise.outputs["Fac"], mix.inputs[3])
+    nt.links.new(mix.outputs[0], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], b.inputs["Base Color"])
+    rr = nt.nodes.new("ShaderNodeMapRange")
+    rr.inputs["To Min"].default_value = 0.28
+    rr.inputs["To Max"].default_value = 0.45
+    nt.links.new(wave.outputs["Fac"], rr.inputs["Value"])
+    nt.links.new(rr.outputs["Result"], b.inputs["Roughness"])
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.08
+    bump.inputs["Distance"].default_value = 0.0005
+    nt.links.new(wave.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+def _textured(name, colour, rough, bump_scale, bump_strength):
+    """Matte Fläche mit feinem Rauschrelief (Wandputz, Filz)."""
+    m = _mat(name, colour, rough)
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = bump_scale
+    noise.inputs["Detail"].default_value = 8.0
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = bump_strength
+    bump.inputs["Distance"].default_value = 0.0005
+    nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+def _cloth(name, colour):
+    """Schreibtischunterlage aus Stoff (Mauspad): feine Webstruktur, Faserrauschen, matte Fasern."""
+    # echte Stoff-Mauspads: kaum Glanz, nur ein Hauch Faserschimmer im Streiflicht
+    m = _mat(name, colour, 0.95, **{"Sheen Weight": 0.06, "Sheen Roughness": 0.6, "Specular IOR Level": 0.2})
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    wave1 = nt.nodes.new("ShaderNodeTexWave")
+    wave2 = nt.nodes.new("ShaderNodeTexWave")
+    for w, d in ((wave1, "X"), (wave2, "Y")):
+        w.bands_direction = d
+        w.inputs["Scale"].default_value = 1400.0      # ca. 0,7 mm Fadenabstand
+        w.inputs["Distortion"].default_value = 0.6
+        nt.links.new(tc.outputs["Object"], w.inputs["Vector"])
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 400.0
+    noise.inputs["Detail"].default_value = 10.0
+    nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
+    add = nt.nodes.new("ShaderNodeMath")
+    add.operation = "MULTIPLY"
+    nt.links.new(wave1.outputs["Fac"], add.inputs[0])
+    nt.links.new(wave2.outputs["Fac"], add.inputs[1])
+    mix = nt.nodes.new("ShaderNodeMath")
+    mix.operation = "ADD"
+    nt.links.new(add.outputs[0], mix.inputs[0])
+    nt.links.new(noise.outputs["Fac"], mix.inputs[1])
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.6
+    bump.inputs["Distance"].default_value = 0.0004
+    nt.links.new(mix.outputs[0], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
+    # leichte Helligkeitsschwankung (Fusseln, Abnutzung)
+    ramp = nt.nodes.new("ShaderNodeMapRange")
+    ramp.inputs["To Min"].default_value = 0.85
+    ramp.inputs["To Max"].default_value = 1.1
+    nt.links.new(noise.outputs["Fac"], ramp.inputs["Value"])
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs[0].default_value = 1.0
+    mul.inputs[6].default_value = (*colour, 1)
+    nt.links.new(ramp.outputs["Result"], mul.inputs[7])
+    nt.links.new(mul.outputs[2], b.inputs["Base Color"])
+    return m
+
+
+# Scan-Hölzer: Holz-Art -> (Poly-Haven-Textur, lineare Einfärbung oder None, Rauheitsfaktor,
+# Drehung der Maserung in Grad, damit sie quer zur Kamera läuft wie bei einer echten Tischplatte)
+SCAN_DESKS = {
+    "oak": ("wood_table_001", (0.88, 0.8, 0.74), 1.6, 0),     # entsättigt, seidenmatt geölt
+    "walnut": ("dark_wood", (0.72, 0.66, 0.64), 1.5, 90),
+    "light": ("kitchen_wood", None, 1.3, 0),
+    "black": ("dark_wood", (0.13, 0.12, 0.12), 1.2, 90),   # schwarz gebeizt, Maserung bleibt sichtbar
+    "workbench": ("plywood", (0.7, 0.66, 0.62), 1.1, 0),   # Multiplex-Werkbankplatte, benutzt
+}
+
+
+# ------------------------------------------------------------------ Bausteine
+
+
+def _obj(name, me, parent, mat=None, smooth=False):
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.parent = parent
+    if mat:
+        me.materials.append(mat)
+    if smooth:
+        me.shade_smooth()
+    return ob
+
+
+def _box(name, size, loc, parent, mat, rot_z=0.0, bevel=0.0):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=size, verts=bm.verts)
+    if bevel > 0:
+        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=2, affect="EDGES")
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = _obj(name, me, parent, mat)
+    ob.location = loc
+    ob.rotation_euler = (0, 0, rot_z)
+    return ob
+
+
+def _cylinder(name, r_bottom, r_top, h, loc, parent, mat, segs=48, cap_top=True, cap_bottom=True):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=segs, radius1=r_bottom, radius2=r_top, depth=h)
+    if not cap_top:
+        top = [f for f in bm.faces if f.normal.z > 0.9]
+        bmesh.ops.delete(bm, geom=top, context="FACES_ONLY")
+    if not cap_bottom:
+        bot = [f for f in bm.faces if f.normal.z < -0.9]
+        bmesh.ops.delete(bm, geom=bot, context="FACES_ONLY")
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = _obj(name, me, parent, mat, smooth=True)
+    ob.location = (loc[0], loc[1], loc[2] + h / 2)
+    # nur die Mantelfläche weich, Deckel bleiben scharf (Auto Smooth gibt es nicht mehr)
+    for p in me.polygons:
+        p.use_smooth = abs(p.normal.z) < 0.9
+    return ob
+
+
+# ------------------------------------------------------------------ Deko-Objekte
+
+
+def plant(parent, x, y, rot=0.0, pot="#ECE8E1", leaf="#3F6B3A", height=0.32, seed=5):
+    """Bogenhanf im Keramiktopf: schlanke, leicht gekielte Blätter."""
+    from .scene import _lin
+    pot_m = _mat("plant_pot", _lin(pot), 0.32, **{"Specular IOR Level": 0.6})
+    _cylinder("plant_pot", 0.052, 0.064, 0.12, (x, y, 0), parent, pot_m)
+    soil = _mat("plant_soil", (0.03, 0.022, 0.015), 0.95)
+    _cylinder("plant_soil", 0.06, 0.06, 0.004, (x, y, 0.108), parent, soil)
+    leaf_m = _mat("plant_leaf", _lin(leaf), 0.45, **{"Subsurface Weight": 0.15})
+    rng = np.random.default_rng(seed)
+    n_rows = 10
+    for i in range(9):
+        ang = i * 2.39996 + rot
+        h = height * rng.uniform(0.6, 1.0)
+        w = 0.016 * rng.uniform(0.8, 1.2)
+        lean = rng.uniform(0.05, 0.25)
+        verts, faces = [], []
+        for j in range(n_rows + 1):
+            t = j / n_rows
+            hw = w * math.sin(math.pi * (0.12 + 0.88 * t)) ** 0.7 if t < 1 else 0.0
+            off = lean * h * t * t
+            verts += [(off - 0.002, -hw, t * h), (off + 0.004 * (1 - t), 0.0, t * h), (off - 0.002, hw, t * h)]
+            if j:
+                a = 3 * (j - 1)
+                faces += [(a, a + 1, a + 4, a + 3), (a + 1, a + 2, a + 5, a + 4)]
+        me = bpy.data.meshes.new("plant_leaf")
+        me.from_pydata(verts, [], faces)
+        ob = _obj("plant_leaf", me, parent, leaf_m, smooth=True)
+        r0 = rng.uniform(0.005, 0.03)
+        ob.location = (x + r0 * math.cos(ang), y + r0 * math.sin(ang), 0.105)
+        ob.rotation_euler = (0, 0, ang)
+
+
+def books(parent, x, y, rot=0.0, colours=("#2F4A6B", "#B8863B", "#7A2E2E")):
+    """Bücherstapel: Deckel + Rücken farbig, Seitenblock cremefarben."""
+    from .scene import _lin
+    pages = _mat("book_pages", (0.78, 0.74, 0.64), 0.85)
+    sizes = [(0.24, 0.17, 0.032), (0.22, 0.155, 0.026), (0.205, 0.145, 0.036)]
+    z = 0.0
+    rng = np.random.default_rng(11)
+    for i, ((lx, ly, lz), col) in enumerate(zip(sizes, colours)):
+        cover = _mat(f"book_cover{i}", _lin(col), 0.55)
+        rz = rot + rng.uniform(-0.12, 0.12)
+        holder = bpy.data.objects.new("book", None)
+        bpy.context.scene.collection.objects.link(holder)
+        holder.parent = parent
+        holder.location = (x + rng.uniform(-0.01, 0.01), y + rng.uniform(-0.01, 0.01), z)
+        holder.rotation_euler = (0, 0, rz)
+        t = 0.0025
+        _box("book_bottom", (lx, ly, t), (0, 0, t / 2), holder, cover, bevel=0.0008)
+        _box("book_top", (lx, ly, t), (0, 0, lz - t / 2), holder, cover, bevel=0.0008)
+        _box("book_spine", (lx, t, lz), (0, -ly / 2 + t / 2, lz / 2), holder, cover, bevel=0.0008)
+        _box("book_block", (lx - 0.008, ly - 0.006, lz - 2 * t), (0, 0.0, lz / 2), holder, pages)
+        z += lz
+
+
+def mug(parent, x, y, rot=0.0, colour="#E9E4DA", coffee=True):
+    from .scene import _lin
+    cer = _mat("mug", _lin(colour), 0.2, **{"Specular IOR Level": 0.7})
+    ob = _cylinder("mug", 0.041, 0.042, 0.095, (x, y, 0), parent, cer, cap_top=False)
+    sol = ob.modifiers.new("wall", "SOLIDIFY")
+    sol.thickness = 0.004
+    sol.offset = -1
+    if coffee:
+        cm = _mat("coffee", (0.02, 0.008, 0.003), 0.08)
+        _cylinder("coffee", 0.037, 0.037, 0.002, (x, y, 0.075), parent, cm)
+    # Henkel: C-förmiger Bogen in der senkrechten Ebene durch die Tassenachse,
+    # beide Enden stecken in der Tassenwand
+    r_h, c = 0.024, 0.041 + 0.002
+    angs = np.radians(np.linspace(-118, 118, 25))
+    verts = [(c + r_h * math.cos(a) * 0.8, 0.0, r_h * math.sin(a)) for a in angs]
+    me = bpy.data.meshes.new("mug_handle")
+    me.from_pydata(verts, [(i, i + 1) for i in range(len(verts) - 1)], [])
+    h = _obj("mug_handle", me, parent, cer)
+    h.location = (x, y, 0.052)
+    h.rotation_euler = (0, 0, rot)
+    h.modifiers.new("skin", "SKIN")
+    for v in h.data.skin_vertices[0].data:
+        v.radius = (0.0045, 0.0065)
+    h.modifiers.new("sub", "SUBSURF").levels = 2
+    return ob
+
+
+def monitor(parent, x, y, rot=0.0, width=0.62, screen=None, strength=2.0):
+    """Monitor mit Fuss; screen = None (aus, dunkles Glas) oder (Farbe1, Farbe2) linear."""
+    bezel = _mat("monitor_body", (0.02, 0.02, 0.022), 0.35)
+    holder = bpy.data.objects.new("monitor", None)
+    bpy.context.scene.collection.objects.link(holder)
+    holder.parent = parent
+    holder.location = (x, y, 0)
+    holder.rotation_euler = (0, 0, rot)
+    h = width * 0.58
+    _box("monitor_base", (0.24, 0.17, 0.012), (0, 0.02, 0.006), holder, bezel, bevel=0.003)
+    _box("monitor_neck", (0.05, 0.025, 0.16), (0, 0.045, 0.09), holder, bezel, bevel=0.004)
+    _box("monitor_panel", (width, 0.022, h), (0, 0.03, 0.14 + h / 2), holder, bezel, bevel=0.004)
+    if screen:
+        sm = _gradient_emit("monitor_screen", screen[0], screen[1], strength)
+    else:
+        sm = _mat("monitor_screen", (0.004, 0.004, 0.005), 0.05, **{"Specular IOR Level": 1.0})
+    me = bpy.data.meshes.new("monitor_screen")
+    w2, h2 = width / 2 - 0.008, h / 2 - 0.008
+    me.from_pydata([(-w2, 0, -h2), (w2, 0, -h2), (w2, 0, h2), (-w2, 0, h2)], [], [(0, 1, 2, 3)])
+    ob = _obj("monitor_screen", me, holder, sm)
+    ob.location = (0, 0.0185, 0.14 + h / 2)
+
+
+def led_strip(parent, x, y, z, length, colour, strength=40.0, vertical=False, rot=0.0):
+    m = _emit("led", colour, strength)
+    size = (0.008, 0.008, length) if vertical else (length, 0.008, 0.008)
+    ob = _box("led_strip", size, (x, y, z + (length / 2 if vertical else 0)), parent, m, rot_z=rot)
+    ob.visible_shadow = False
+    return ob
+
+
+# ------------------------------------------------------------------ Gesamtszene
+
+
+def build_desk(rig, cfg: dict, radius: float, resolve_colour):
+    """Tischplatte (+ optional Schreibtischunterlage), Wand und Deko an `rig` hängen.
+
+    radius: halbe Teilgrösse (m) – Deko rückt um diesen Betrag nach aussen.
+    resolve_colour: '#hex' oder 'accent1' -> lineare RGB
+    """
+    from . import assets
+    mat_cfg = cfg.get("mat")
+    mat_t = 0.003 if mat_cfg else 0.0
+    # Tischplatte: Scan-Holz (Poly Haven), sonst prozedural
+    kind = cfg.get("desk", "oak")
+    scan = SCAN_DESKS.get(kind)
+    desk = None
+    if scan:
+        desk = assets.scan_material(scan[0], f"desk_{kind}", tint=scan[1], roughness_scale=scan[2],
+                                    rotate_deg=scan[3], antitile=cfg.get("antitile", True),
+                                    grime=cfg.get("grime", 0.0))
+    desk = desk or wood_material(kind)
+    me = bpy.data.meshes.new("desk")
+    s = 3.0
+    me.from_pydata([(-s, -s, 0), (s, -s, 0), (s, s, 0), (-s, s, 0)], [], [(0, 1, 2, 3)])
+    ob = _obj("desk", me, rig, desk)
+    ob.location = (0, 0, -mat_t)
+    # Schreibtischunterlage (Filz/Leder) unter dem Teil
+    if mat_cfg:
+        mw = max(0.8, radius * 5.0)
+        md = max(0.35, radius * 3.2)
+        if mat_cfg == "leather":
+            felt = assets.scan_material("brown_leather", "desk_mat", roughness_scale=1.1)
+        else:
+            felt = None
+        felt = felt or _cloth("desk_mat", resolve_colour(mat_cfg if mat_cfg != "leather" else "#5E4433"))
+        _box("desk_mat", (mw, md, mat_t), (0, md * 0.12, -mat_t / 2), rig, felt, bevel=0.0012)
+    # Wand
+    wall_y = cfg.get("wall_distance", 0.55) + radius
+    wall_lin = resolve_colour(cfg.get("wall", "#D9D4CC"))
+    # glatt gestrichene Wand (Scan), mit der Wandfarbe eingefärbt (Albedo des Scans ~0,75)
+    wm = assets.scan_material(cfg.get("wall_texture", "beige_wall_001"), "wall",
+                              tint=tuple(min(1.0, c / 0.75) for c in wall_lin), bump=0.6)
+    wm = wm or _textured("wall", wall_lin, 0.9, 60.0, 0.05)
+    me = bpy.data.meshes.new("wall")
+    me.from_pydata([(-s, 0, -mat_t), (s, 0, -mat_t), (s, 0, 2.0), (-s, 0, 2.0)], [], [(0, 1, 2, 3)])
+    w = _obj("wall", me, rig, wm)
+    w.location = (0, wall_y, 0)
+
+    builders = {"plant": plant, "books": books, "mug": mug, "monitor": monitor}
+    for item in cfg.get("decor", []):
+        kind = item["type"]
+        x, y = item.get("pos", (0.3, 0.3))
+        if kind == "model":
+            x = x + math.copysign(radius, x) if abs(x) > 1e-6 else x
+            y = y + radius if y >= 0 else y - radius
+            assets.model(item["id"], rig, (x, y, 0.0), item.get("rot", 0.0), item.get("height"),
+                         item.get("only"))
+            continue
+        x = x + math.copysign(radius, x) if abs(x) > 1e-6 else x
+        y = y + radius if y >= 0 else y - radius
+        rot = math.radians(item.get("rot", 0.0))
+        if kind == "led":
+            led_strip(rig, x, min(y, wall_y - 0.01), item.get("z", 0.004), item.get("length", 1.2),
+                      resolve_colour(item.get("colour", "accent1")), item.get("strength", 40.0),
+                      item.get("vertical", False), rot)
+            continue
+        if kind == "monitor":
+            scr = item.get("screen")
+            screen = None if not scr else (resolve_colour(scr[0]), resolve_colour(scr[1]))
+            monitor(rig, x, y, rot, item.get("width", 0.62), screen, item.get("strength", 2.0))
+            continue
+        kw = {k: v for k, v in item.items() if k not in ("type", "pos", "rot")}
+        if kind == "books" and "colours" in kw:
+            kw["colours"] = tuple(kw["colours"])
+        builders[kind](rig, x, y, rot, **kw)
+    return wall_y

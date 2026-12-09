@@ -1,0 +1,11 @@
+{
+  "label": "PETG Translucent",
+  "inherits": "petg_hf",
+  "notes": "Glasartig klar mit Bahnstruktur.",
+  "roughness": 0.14,
+  "transmission": 0.92,
+  "subsurface": 0.0,
+  "colour": {
+    "min_albedo": 0.05
+  }
+}

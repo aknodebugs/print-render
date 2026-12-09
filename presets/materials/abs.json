@@ -1,0 +1,10 @@
+{
+  "label": "ABS",
+  "notes": "Eher matt-satiniert, opak (n ~ 1.53).",
+  "roughness": 0.5,
+  "ior": 1.53,
+  "specular": 0.5,
+  "subsurface": 0.05,
+  "subsurface_radius_mm": 0.4,
+  "roughness_variation": 0.07
+}

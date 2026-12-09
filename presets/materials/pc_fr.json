@@ -1,0 +1,6 @@
+{
+  "label": "PC FR",
+  "inherits": "pc",
+  "roughness": 0.4,
+  "subsurface": 0.05
+}

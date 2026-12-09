@@ -1,0 +1,3663 @@
+{
+ "source": "Bambu Studio filaments_color_codes.json",
+ "lines": {
+  "GFB00": {
+   "name": "ABS",
+   "preset": "abs",
+   "colours": [
+    {
+     "code": "40300",
+     "name": {
+      "de": "Orange",
+      "en": "Orange"
+     },
+     "hex": [
+      "#FF6A13"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40600",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     },
+     "hex": [
+      "#0A2CA5"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40601",
+     "name": {
+      "de": "Azurblau",
+      "en": "Azure"
+     },
+     "hex": [
+      "#489FDF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40602",
+     "name": {
+      "de": "Marineblau",
+      "en": "Navy Blue"
+     },
+     "hex": [
+      "#0C2340"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40501",
+     "name": {
+      "de": "Minze",
+      "en": "Mint"
+     },
+     "hex": [
+      "#7AE1BF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40102",
+     "name": {
+      "de": "Silber",
+      "en": "Silver"
+     },
+     "hex": [
+      "#87909A"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40500",
+     "name": {
+      "de": "Bambusgrün",
+      "en": "Bambu Green"
+     },
+     "hex": [
+      "#00AE42"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40502",
+     "name": {
+      "de": "Olive",
+      "en": "Olive"
+     },
+     "hex": [
+      "#789D4A"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40101",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40701",
+     "name": {
+      "de": "Lavendel",
+      "en": "Lavender"
+     },
+     "hex": [
+      "#7248BD"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40700",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     },
+     "hex": [
+      "#AF1685"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40200",
+     "name": {
+      "de": "Rot",
+      "en": "Red"
+     },
+     "hex": [
+      "#D32941"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40100",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40400",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     },
+     "hex": [
+      "#FCE900"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40402",
+     "name": {
+      "de": "Mandarinengelb",
+      "en": "Tangerine Yellow"
+     },
+     "hex": [
+      "#FFC72C"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "40401",
+     "name": {
+      "de": "Beige",
+      "en": "Beige"
+     },
+     "hex": [
+      "#DFD1A7"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFB50": {
+   "name": "ABS-GF",
+   "preset": "abs_gf",
+   "colours": [
+    {
+     "code": "41300",
+     "name": {
+      "de": "Orange",
+      "en": "Orange"
+     },
+     "hex": [
+      "#F48438"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "41600",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     },
+     "hex": [
+      "#0C3B95"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "41102",
+     "name": {
+      "de": "Grau",
+      "en": "Gray"
+     },
+     "hex": [
+      "#C6C6C6"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "41500",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     },
+     "hex": [
+      "#61BF36"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "41101",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "41200",
+     "name": {
+      "de": "Rot",
+      "en": "Red"
+     },
+     "hex": [
+      "#E83100"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "41100",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "41400",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     },
+     "hex": [
+      "#FFE133"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFB01": {
+   "name": "ASA",
+   "preset": "asa",
+   "colours": [
+    {
+     "code": "45600",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     },
+     "hex": [
+      "#2140B4"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "45102",
+     "name": {
+      "de": "Grau",
+      "en": "Gray"
+     },
+     "hex": [
+      "#8A949E"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "45500",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     },
+     "hex": [
+      "#00A6A0"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "45101",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "45200",
+     "name": {
+      "de": "Rot",
+      "en": "Red"
+     },
+     "hex": [
+      "#E02928"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "45100",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFAF2"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFB02": {
+   "name": "ASA Aero",
+   "preset": "asa_aero",
+   "colours": [
+    {
+     "code": "46100",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#F5F1DD"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFB51": {
+   "name": "ASA-CF",
+   "preset": "asa_cf",
+   "colours": [
+    {
+     "code": "46101",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFN05": {
+   "name": "PA6-CF",
+   "preset": "pa6_cf",
+   "colours": [
+    {
+     "code": "72100",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFN08": {
+   "name": "PA6-GF",
+   "preset": "pa6_gf",
+   "colours": [
+    {
+     "code": "72600",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     },
+     "hex": [
+      "#75AED8"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "72102",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#EAEAE4"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "72103",
+     "name": {
+      "de": "Grau",
+      "en": "Gray"
+     },
+     "hex": [
+      "#353533"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "72500",
+     "name": {
+      "de": "Limette",
+      "en": "Lime"
+     },
+     "hex": [
+      "#C5ED48"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "72104",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "72800",
+     "name": {
+      "de": "Braun",
+      "en": "Brown"
+     },
+     "hex": [
+      "#5B492F"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "72200",
+     "name": {
+      "de": "Orange",
+      "en": "Orange"
+     },
+     "hex": [
+      "#FF4800"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "72400",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     },
+     "hex": [
+      "#FFCE00"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFN04": {
+   "name": "PAHT-CF",
+   "preset": "paht_cf",
+   "colours": [
+    {
+     "code": "70100",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFC00": {
+   "name": "PC",
+   "preset": "pc",
+   "colours": [
+    {
+     "code": "60102",
+     "name": {
+      "de": "Klares Schwarz",
+      "en": "Clear Black"
+     },
+     "hex": [
+      "#686865"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "60103",
+     "name": {
+      "de": "Durchsichtig",
+      "en": "Transparent"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "60101",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "60100",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFC01": {
+   "name": "PC FR",
+   "preset": "pc_fr",
+   "colours": [
+    {
+     "code": "63102",
+     "name": {
+      "de": "Grau",
+      "en": "Gray"
+     },
+     "hex": [
+      "#A8A8AA"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "63100",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "63101",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFT01": {
+   "name": "PET-CF",
+   "preset": "pet_cf",
+   "colours": [
+    {
+     "code": "71100",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFG00": {
+   "name": "PETG Basic",
+   "preset": "petg_basic",
+   "colours": [
+    {
+     "code": "30105",
+     "name": {
+      "de": "",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30106",
+     "name": {
+      "de": "",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30107",
+     "name": {
+      "de": "",
+      "en": "Gray"
+     },
+     "hex": [
+      "#7F7E83"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30402",
+     "name": {
+      "de": "",
+      "en": "Yellow"
+     },
+     "hex": [
+      "#FCE300"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30201",
+     "name": {
+      "de": "",
+      "en": "Red"
+     },
+     "hex": [
+      "#D6001C"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30603",
+     "name": {
+      "de": "",
+      "en": "Reflex Blue"
+     },
+     "hex": [
+      "#001489"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30800",
+     "name": {
+      "de": "",
+      "en": "Dark Brown"
+     },
+     "hex": [
+      "#4F2C1D"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30502",
+     "name": {
+      "de": "",
+      "en": "Green"
+     },
+     "hex": [
+      "#009639"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30301",
+     "name": {
+      "de": "",
+      "en": "Orange"
+     },
+     "hex": [
+      "#FF671F"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30503",
+     "name": {
+      "de": "",
+      "en": "Pine Green"
+     },
+     "hex": [
+      "#034638"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30604",
+     "name": {
+      "de": "",
+      "en": "Navy Blue"
+     },
+     "hex": [
+      "#0086D6"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30108",
+     "name": {
+      "de": "",
+      "en": "Misty Blue"
+     },
+     "hex": [
+      "#688197"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "30403",
+     "name": {
+      "de": "",
+      "en": "Dark Beige"
+     },
+     "hex": [
+      "#DBC8B6"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFG02": {
+   "name": "PETG HF",
+   "preset": "petg_hf",
+   "colours": [
+    {
+     "code": "33300",
+     "name": {
+      "de": "Orange",
+      "en": "Orange"
+     },
+     "hex": [
+      "#F75403"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33600",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     },
+     "hex": [
+      "#002E96"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33601",
+     "name": {
+      "de": "Blauer See",
+      "en": "Lake Blue"
+     },
+     "hex": [
+      "#1F79E5"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33101",
+     "name": {
+      "de": "Grau",
+      "en": "Gray"
+     },
+     "hex": [
+      "#ADB1B2"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33103",
+     "name": {
+      "de": "Dunkelgrau",
+      "en": "Dark Gray"
+     },
+     "hex": [
+      "#515151"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33500",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     },
+     "hex": [
+      "#00AE42"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33501",
+     "name": {
+      "de": "Limettengrün",
+      "en": "Lime Green"
+     },
+     "hex": [
+      "#6EE53C"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33502",
+     "name": {
+      "de": "Waldgrün",
+      "en": "Forest Green"
+     },
+     "hex": [
+      "#39541A"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33102",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33801",
+     "name": {
+      "de": "Erdnussbraun",
+      "en": "Peanut Brown"
+     },
+     "hex": [
+      "#875718"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33200",
+     "name": {
+      "de": "Rot",
+      "en": "Red"
+     },
+     "hex": [
+      "#BC0900"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33100",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33400",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     },
+     "hex": [
+      "#FFD00B"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "33401",
+     "name": {
+      "de": "Creme",
+      "en": "Cream"
+     },
+     "hex": [
+      "#F9DFB9"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFG01": {
+   "name": "PETG Translucent",
+   "preset": "petg_translucent",
+   "colours": [
+    {
+     "code": "32300",
+     "name": {
+      "de": "Durchsichtiges Orange",
+      "en": "Translucent Orange"
+     },
+     "hex": [
+      "#FF911A"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "32600",
+     "name": {
+      "de": "Durchsichtiges Hellblau",
+      "en": "Translucent Light Blue"
+     },
+     "hex": [
+      "#61B0FF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "32101",
+     "name": {
+      "de": "Klar",
+      "en": "Clear"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "32100",
+     "name": {
+      "de": "Durchsichtiges Grau",
+      "en": "Translucent Gray"
+     },
+     "hex": [
+      "#8E8E8E"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "32500",
+     "name": {
+      "de": "Durchsichtiges Olivgrün",
+      "en": "Translucent Olive"
+     },
+     "hex": [
+      "#748C45"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "32501",
+     "name": {
+      "de": "Durchsichtiges Blaugrün",
+      "en": "Translucent Teal"
+     },
+     "hex": [
+      "#77EDD7"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "32800",
+     "name": {
+      "de": "Durchsichtiges Braun",
+      "en": "Translucent Brown"
+     },
+     "hex": [
+      "#C9A381"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "32700",
+     "name": {
+      "de": "Durchsichtiges Lila",
+      "en": "Translucent Purple"
+     },
+     "hex": [
+      "#D6ABFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "32200",
+     "name": {
+      "de": "Durchsichtiges Pink",
+      "en": "Translucent Pink"
+     },
+     "hex": [
+      "#F9C1BD"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFG50": {
+   "name": "PETG-CF",
+   "preset": "petg_cf",
+   "colours": [
+    {
+     "code": "31600",
+     "name": {
+      "de": "Indigo-Blau",
+      "en": "Indigo Blue"
+     },
+     "hex": [
+      "#324585"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "31101",
+     "name": {
+      "de": "Titangrau",
+      "en": "Titan Gray"
+     },
+     "hex": [
+      "#565656"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "31500",
+     "name": {
+      "de": "Malachitgrün",
+      "en": "Malachite Green"
+     },
+     "hex": [
+      "#16B08E"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "31100",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "31700",
+     "name": {
+      "de": "Lila-Violett",
+      "en": "Violet Purple"
+     },
+     "hex": [
+      "#583061"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "31200",
+     "name": {
+      "de": "Ziegelrot",
+      "en": "Brick Red"
+     },
+     "hex": [
+      "#9F332A"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA11": {
+   "name": "PLA Aero",
+   "preset": "pla_aero",
+   "colours": [
+    {
+     "code": "14104",
+     "name": {
+      "de": "Grau",
+      "en": "Gray"
+     },
+     "hex": [
+      "#CDCECA"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "14103",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "14102",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA00": {
+   "name": "PLA Basic",
+   "preset": "pla_basic",
+   "colours": [
+    {
+     "code": "10300",
+     "name": {
+      "de": "Orange",
+      "en": "Orange"
+     },
+     "hex": [
+      "#FF6A13"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10301",
+     "name": {
+      "de": "Kürbis-Orange",
+      "en": "Pumpkin Orange"
+     },
+     "hex": [
+      "#FF9016"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10602",
+     "name": {
+      "de": "Blau-Grau",
+      "en": "Blue Gray"
+     },
+     "hex": [
+      "#5B6579"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10604",
+     "name": {
+      "de": "Kobaltblau",
+      "en": "Cobalt Blue"
+     },
+     "hex": [
+      "#0056B8"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10605",
+     "name": {
+      "de": "Türkis",
+      "en": "Turquoise"
+     },
+     "hex": [
+      "#00B1B7"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10603",
+     "name": {
+      "de": "Cyan",
+      "en": "Cyan"
+     },
+     "hex": [
+      "#0086D6"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10601",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     },
+     "hex": [
+      "#0A2989"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10103",
+     "name": {
+      "de": "Grau",
+      "en": "Gray"
+     },
+     "hex": [
+      "#8E9089"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10102",
+     "name": {
+      "de": "Silber",
+      "en": "Silver"
+     },
+     "hex": [
+      "#A6A9AA"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10104",
+     "name": {
+      "de": "Hellgrau",
+      "en": "Light Gray"
+     },
+     "hex": [
+      "#D1D3D5"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10105",
+     "name": {
+      "de": "Dunkelgrau",
+      "en": "Dark Gray"
+     },
+     "hex": [
+      "#545454"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10502",
+     "name": {
+      "de": "Mistelzweig-Grün",
+      "en": "Mistletoe Green"
+     },
+     "hex": [
+      "#3F8E43"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10503",
+     "name": {
+      "de": "Hellgrün",
+      "en": "Bright Green"
+     },
+     "hex": [
+      "#BECF00"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10501",
+     "name": {
+      "de": "Bambusgrün",
+      "en": "Bambu Green"
+     },
+     "hex": [
+      "#00AE42"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10101",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10900",
+     "name": {
+      "de": "Arktisches Flüstern",
+      "en": "Arctic Whisper"
+     },
+     "hex": [
+      "#FFFFFF",
+      "#9CDBD9"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "10901",
+     "name": {
+      "de": "Sonnenbrise",
+      "en": "Solar Breeze"
+     },
+     "hex": [
+      "#E94B3C",
+      "#FFFFFF"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "10902",
+     "name": {
+      "de": "Meer und Wiese",
+      "en": "Ocean to Meadow"
+     },
+     "hex": [
+      "#307FE2",
+      "#54FF9B"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "10903",
+     "name": {
+      "de": "Zitrus-Pink",
+      "en": "Pink Citrus"
+     },
+     "hex": [
+      "#F78F77",
+      "#E4505A"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "10904",
+     "name": {
+      "de": "Minze-Limette",
+      "en": "Mint Lime"
+     },
+     "hex": [
+      "#4EC939",
+      "#B6FF43"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "10905",
+     "name": {
+      "de": "Blaubeere-Bubblegum",
+      "en": "Blueberry Bubblegum"
+     },
+     "hex": [
+      "#6FCAEF",
+      "#8573DD"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "10906",
+     "name": {
+      "de": "Leuchtende Abenddämmerung",
+      "en": "Dusk Glare"
+     },
+     "hex": [
+      "#CE4406",
+      "#ED9558"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "10907",
+     "name": {
+      "de": "Zuckerwatten-Wolke",
+      "en": "Cotton Candy Cloud"
+     },
+     "hex": [
+      "#8EC9E9",
+      "#E7C1D5"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "10800",
+     "name": {
+      "de": "Braun",
+      "en": "Brown"
+     },
+     "hex": [
+      "#9D432C"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10802",
+     "name": {
+      "de": "Kakaobraun",
+      "en": "Cocoa Brown"
+     },
+     "hex": [
+      "#6F5034"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10201",
+     "name": {
+      "de": "Beige",
+      "en": "Beige"
+     },
+     "hex": [
+      "#F7E6DE"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10203",
+     "name": {
+      "de": "Pink",
+      "en": "Pink"
+     },
+     "hex": [
+      "#F55A74"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10701",
+     "name": {
+      "de": "Indigo-Violett",
+      "en": "Indigo Purple"
+     },
+     "hex": [
+      "#482960"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10700",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     },
+     "hex": [
+      "#5E43B7"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10202",
+     "name": {
+      "de": "Magenta",
+      "en": "Magenta"
+     },
+     "hex": [
+      "#EC008C"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10200",
+     "name": {
+      "de": "Rot",
+      "en": "Red"
+     },
+     "hex": [
+      "#C12E1F"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10205",
+     "name": {
+      "de": "Kastanienrot",
+      "en": "Maroon Red"
+     },
+     "hex": [
+      "#9D2235"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10204",
+     "name": {
+      "de": "Heißes Pink",
+      "en": "Hot Pink"
+     },
+     "hex": [
+      "#F5547C"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10100",
+     "name": {
+      "de": "Jade-Weiß",
+      "en": "Jade White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10400",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     },
+     "hex": [
+      "#F4EE2A"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10402",
+     "name": {
+      "de": "Sonnenblumen-Gelb",
+      "en": "Sunflower Yellow"
+     },
+     "hex": [
+      "#FEC600"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10801",
+     "name": {
+      "de": "Bronze",
+      "en": "Bronze"
+     },
+     "hex": [
+      "#847D48"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "10401",
+     "name": {
+      "de": "Gold",
+      "en": "Gold"
+     },
+     "hex": [
+      "#E4BD68"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA13": {
+   "name": "PLA Dynamic",
+   "preset": "pla_dynamic",
+   "colours": [
+    {
+     "code": "15100",
+     "name": {
+      "de": "UV-Farbwechsel – Weiß nach Koralle",
+      "en": "UV Color Changing - White to Coral"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA15": {
+   "name": "PLA Galaxy",
+   "preset": "pla_galaxy",
+   "colours": [
+    {
+     "code": "13602",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     },
+     "hex": [
+      "#594177"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13503",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     },
+     "hex": [
+      "#3B665E"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13504",
+     "name": {
+      "de": "Nebel",
+      "en": "Nebulae"
+     },
+     "hex": [
+      "#424379"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13203",
+     "name": {
+      "de": "Braun",
+      "en": "Brown"
+     },
+     "hex": [
+      "#684A43"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA12": {
+   "name": "PLA Glow",
+   "preset": "pla_glow",
+   "colours": [
+    {
+     "code": "15300",
+     "name": {
+      "de": "Leuchtend-Orange",
+      "en": "Glow Orange"
+     },
+     "hex": [
+      "#FF9D5B"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "15600",
+     "name": {
+      "de": "Leuchtend-Blau",
+      "en": "Glow Blue"
+     },
+     "hex": [
+      "#7AC0E9"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "15500",
+     "name": {
+      "de": "Leuchtend-Grün",
+      "en": "Glow Green"
+     },
+     "hex": [
+      "#A1FFAC"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "15200",
+     "name": {
+      "de": "Leuchtend-Pink",
+      "en": "Glow Pink"
+     },
+     "hex": [
+      "#F17B8F"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "15400",
+     "name": {
+      "de": "Leuchtend-Gelb",
+      "en": "Glow Yellow"
+     },
+     "hex": [
+      "#F8FF80"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA18": {
+   "name": "PLA Lite",
+   "preset": "pla_lite",
+   "colours": [
+    {
+     "code": "16100",
+     "name": {
+      "de": "",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16400",
+     "name": {
+      "de": "",
+      "en": "Yellow"
+     },
+     "hex": [
+      "#EFE255"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16103",
+     "name": {
+      "de": "",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16600",
+     "name": {
+      "de": "",
+      "en": "Cyan"
+     },
+     "hex": [
+      "#4DAFDA"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16200",
+     "name": {
+      "de": "",
+      "en": "Red"
+     },
+     "hex": [
+      "#C6001A"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16101",
+     "name": {
+      "de": "Grau",
+      "en": "Gray"
+     },
+     "hex": [
+      "#999D9D"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16601",
+     "name": {
+      "de": "",
+      "en": "Blue"
+     },
+     "hex": [
+      "#004EA8"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16401",
+     "name": {
+      "de": "",
+      "en": "Sunflower Yellow"
+     },
+     "hex": [
+      "#FFB549"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16501",
+     "name": {
+      "de": "",
+      "en": "Green"
+     },
+     "hex": [
+      "#00BB31"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16301",
+     "name": {
+      "de": "",
+      "en": "Orange"
+     },
+     "hex": [
+      "#FF671F"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16700",
+     "name": {
+      "de": "",
+      "en": "Matte Beige"
+     },
+     "hex": [
+      "#ECC3B2"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16800",
+     "name": {
+      "de": "",
+      "en": "Cocoa Brown"
+     },
+     "hex": [
+      "#745335"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "16102",
+     "name": {
+      "de": "",
+      "en": "Dark Gray"
+     },
+     "hex": [
+      "#8C8B8C"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA07": {
+   "name": "PLA Marble",
+   "preset": "pla_marble",
+   "colours": [
+    {
+     "code": "13103",
+     "name": {
+      "de": "Weißer Marmor",
+      "en": "White Marble"
+     },
+     "hex": [
+      "#F7F3F0"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13201",
+     "name": {
+      "de": "Granitrot",
+      "en": "Red Granite"
+     },
+     "hex": [
+      "#AD4E38"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA01": {
+   "name": "PLA Matte",
+   "preset": "pla_matte",
+   "colours": [
+    {
+     "code": "11300",
+     "name": {
+      "de": "Mandarine-Orange",
+      "en": "Mandarin Orange"
+     },
+     "hex": [
+      "#F99963"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11603",
+     "name": {
+      "de": "Himmelblau",
+      "en": "Sky Blue"
+     },
+     "hex": [
+      "#56B7E6"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11600",
+     "name": {
+      "de": "Marineblau",
+      "en": "Marine Blue"
+     },
+     "hex": [
+      "#0078BF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11601",
+     "name": {
+      "de": "Eisblau",
+      "en": "Ice Blue"
+     },
+     "hex": [
+      "#A3D8E1"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11602",
+     "name": {
+      "de": "Dunkelblau",
+      "en": "Dark Blue"
+     },
+     "hex": [
+      "#042F56"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11104",
+     "name": {
+      "de": "Nardo-Grau",
+      "en": "Nardo Gray"
+     },
+     "hex": [
+      "#757575"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11102",
+     "name": {
+      "de": "Aschgrau",
+      "en": "Ash Gray"
+     },
+     "hex": [
+      "#9B9EA0"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11502",
+     "name": {
+      "de": "Apfelgrün",
+      "en": "Apple Green"
+     },
+     "hex": [
+      "#C2E189"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11500",
+     "name": {
+      "de": "Grasgrün",
+      "en": "Grass Green"
+     },
+     "hex": [
+      "#61C680"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11501",
+     "name": {
+      "de": "Dunkelgrün",
+      "en": "Dark Green"
+     },
+     "hex": [
+      "#68724D"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11101",
+     "name": {
+      "de": "Kohlschwarz",
+      "en": "Charcoal"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11802",
+     "name": {
+      "de": "Dunkel-Schokoladenbraun",
+      "en": "Dark Chocolate"
+     },
+     "hex": [
+      "#4D3324"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11800",
+     "name": {
+      "de": "Milchkaffee-Braun",
+      "en": "Latte Brown"
+     },
+     "hex": [
+      "#D3B7A7"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11801",
+     "name": {
+      "de": "Dunkelbraun",
+      "en": "Dark Brown"
+     },
+     "hex": [
+      "#7D6556"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11803",
+     "name": {
+      "de": "Karamell",
+      "en": "Caramel"
+     },
+     "hex": [
+      "#AE835B"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11201",
+     "name": {
+      "de": "Sakura-Pink",
+      "en": "Sakura Pink"
+     },
+     "hex": [
+      "#E8AFCF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11700",
+     "name": {
+      "de": "Flieder-Violett",
+      "en": "Lilac Purple"
+     },
+     "hex": [
+      "#AE96D4"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11200",
+     "name": {
+      "de": "Scharlachrot",
+      "en": "Scarlet Red"
+     },
+     "hex": [
+      "#DE4343"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11203",
+     "name": {
+      "de": "Terrakotta",
+      "en": "Terracotta"
+     },
+     "hex": [
+      "#B15533"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11204",
+     "name": {
+      "de": "Pflaume",
+      "en": "Plum"
+     },
+     "hex": [
+      "#950051"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11202",
+     "name": {
+      "de": "Dunkelrot",
+      "en": "Dark Red"
+     },
+     "hex": [
+      "#BB3D43"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11100",
+     "name": {
+      "de": "Elfenbeinweiß",
+      "en": "Ivory White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11103",
+     "name": {
+      "de": "Knochenweiß",
+      "en": "Bone White"
+     },
+     "hex": [
+      "#CBC6B8"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11400",
+     "name": {
+      "de": "Zitronengelb",
+      "en": "Lemon Yellow"
+     },
+     "hex": [
+      "#F7D959"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "11401",
+     "name": {
+      "de": "Wüstenbraun",
+      "en": "Desert Tan"
+     },
+     "hex": [
+      "#E8DBB7"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA02": {
+   "name": "PLA Metal",
+   "preset": "pla_metal",
+   "colours": [
+    {
+     "code": "13100",
+     "name": {
+      "de": "",
+      "en": "Iron Gray Metallic"
+     },
+     "hex": [
+      "#43403D"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13400",
+     "name": {
+      "de": "",
+      "en": "Iridium Gold Metallic"
+     },
+     "hex": [
+      "#B39B84"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13500",
+     "name": {
+      "de": "",
+      "en": "Oxide Green Metallic"
+     },
+     "hex": [
+      "#1D7C6A"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13600",
+     "name": {
+      "de": "",
+      "en": "Cobalt Blue Metallic"
+     },
+     "hex": [
+      "#39699E"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13800",
+     "name": {
+      "de": "",
+      "en": "Copper Brown Metallic"
+     },
+     "hex": [
+      "#AA6443"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA19": {
+   "name": "PLA Pure",
+   "preset": "pla_pure",
+   "colours": [
+    {
+     "code": "17100",
+     "name": {
+      "de": "",
+      "en": "Pure White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "17101",
+     "name": {
+      "de": "",
+      "en": "Absolute Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "17200",
+     "name": {
+      "de": "",
+      "en": "Milky Pink"
+     },
+     "hex": [
+      "#F7CED7"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "17600",
+     "name": {
+      "de": "",
+      "en": "Baby Blue"
+     },
+     "hex": [
+      "#A4DBE8"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "17300",
+     "name": {
+      "de": "",
+      "en": "Apricot"
+     },
+     "hex": [
+      "#FFB673"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA05": {
+   "name": "PLA Silk",
+   "preset": "pla_silk",
+   "colours": [
+    {
+     "code": "13601",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     },
+     "hex": [
+      "#147BD1"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13104",
+     "name": {
+      "de": "Silber",
+      "en": "Silver"
+     },
+     "hex": [
+      "#EAECEB"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13502",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     },
+     "hex": [
+      "#4CE4A0"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13300",
+     "name": {
+      "de": "Kupfer",
+      "en": "Copper"
+     },
+     "hex": [
+      "#5E4B3C"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13202",
+     "name": {
+      "de": "Pink",
+      "en": "Pink"
+     },
+     "hex": [
+      "#EEB1C1"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13701",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     },
+     "hex": [
+      "#854CE4"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13901",
+     "name": {
+      "de": "Goldenes Rosa",
+      "en": "Gilded Rose"
+     },
+     "hex": [
+      "#FF9425",
+      "#C16784"
+     ],
+     "kind": "multi"
+    },
+    {
+     "code": "13902",
+     "name": {
+      "de": "Mitternachtsglanz",
+      "en": "Midnight Blaze"
+     },
+     "hex": [
+      "#0047BB",
+      "#7D1B49"
+     ],
+     "kind": "multi"
+    },
+    {
+     "code": "13903",
+     "name": {
+      "de": "Neon City",
+      "en": "Neon City"
+     },
+     "hex": [
+      "#BB22A3",
+      "#0047BB"
+     ],
+     "kind": "multi"
+    },
+    {
+     "code": "13904",
+     "name": {
+      "de": "Hawaii-Blau",
+      "en": "Blue Hawaii"
+     },
+     "hex": [
+      "#70C884",
+      "#418FDE"
+     ],
+     "kind": "multi"
+    },
+    {
+     "code": "13905",
+     "name": {
+      "de": "Dunkler Samt (Schwarz-Rot)",
+      "en": "Velvet Eclipse (Black-Red)"
+     },
+     "hex": [
+      "#000000",
+      "#A34342"
+     ],
+     "kind": "multi"
+    },
+    {
+     "code": "13105",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13401",
+     "name": {
+      "de": "Gold",
+      "en": "Gold"
+     },
+     "hex": [
+      "#E5B03D"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13906",
+     "name": {
+      "de": "",
+      "en": "South Beach"
+     },
+     "hex": [
+      "#00918B",
+      "#F772A4"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "13909",
+     "name": {
+      "de": "",
+      "en": "Aurora Purple"
+     },
+     "hex": [
+      "#7F3696",
+      "#006EC9"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "13912",
+     "name": {
+      "de": "",
+      "en": "Dawn Radiance"
+     },
+     "hex": [
+      "#EC984C",
+      "#6CD4BC",
+      "#A66EB9",
+      "#D87694"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "13913",
+     "name": {
+      "de": "",
+      "en": "Mystic Magenta"
+     },
+     "hex": [
+      "#720062",
+      "#3A913F"
+     ],
+     "kind": "multi"
+    },
+    {
+     "code": "13916",
+     "name": {
+      "de": "",
+      "en": "Phantom Blue"
+     },
+     "hex": [
+      "#000000",
+      "#00629B"
+     ],
+     "kind": "multi"
+    }
+   ]
+  },
+  "GFA06": {
+   "name": "PLA Silk+",
+   "preset": "pla_silk_plus",
+   "colours": [
+    {
+     "code": "13603",
+     "name": {
+      "de": "Babyblau",
+      "en": "Baby Blue"
+     },
+     "hex": [
+      "#A8C6EE"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13604",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     },
+     "hex": [
+      "#008BDA"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13108",
+     "name": {
+      "de": "Titangrau",
+      "en": "Titan Gray"
+     },
+     "hex": [
+      "#5F6367"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13109",
+     "name": {
+      "de": "Silber",
+      "en": "Silver"
+     },
+     "hex": [
+      "#C8C8C8"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13506",
+     "name": {
+      "de": "Candy-Grün",
+      "en": "Candy Green"
+     },
+     "hex": [
+      "#018814"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13507",
+     "name": {
+      "de": "Minze",
+      "en": "Mint"
+     },
+     "hex": [
+      "#96DCB9"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13702",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     },
+     "hex": [
+      "#8671CB"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13205",
+     "name": {
+      "de": "Candy-Rot",
+      "en": "Candy Red"
+     },
+     "hex": [
+      "#D02727"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13206",
+     "name": {
+      "de": "Gold-Rosa",
+      "en": "Rose Gold"
+     },
+     "hex": [
+      "#BA9594"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13207",
+     "name": {
+      "de": "Pink",
+      "en": "Pink"
+     },
+     "hex": [
+      "#F7ADA6"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13110",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13404",
+     "name": {
+      "de": "Champagner",
+      "en": "Champagne"
+     },
+     "hex": [
+      "#F3CFB2"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13405",
+     "name": {
+      "de": "Gold",
+      "en": "Gold"
+     },
+     "hex": [
+      "#F4A925"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA08": {
+   "name": "PLA Sparkle",
+   "preset": "pla_sparkle",
+   "colours": [
+    {
+     "code": "13700",
+     "name": {
+      "de": "Glitzerndes Königslila",
+      "en": "Royal Purple Sparkle"
+     },
+     "hex": [
+      "#483D8B"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13102",
+     "name": {
+      "de": "Glitzerndes Schiefergrau",
+      "en": "Slate Gray Sparkle"
+     },
+     "hex": [
+      "#8E9089"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13501",
+     "name": {
+      "de": "Glitzerndes Alpengrün",
+      "en": "Alpine Green Sparkle"
+     },
+     "hex": [
+      "#3F5443"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13101",
+     "name": {
+      "de": "Glitzerndes Onyx-Schwarz",
+      "en": "Onyx Black Sparkle"
+     },
+     "hex": [
+      "#2D2B28"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13200",
+     "name": {
+      "de": "Glitzerndes Karminrot",
+      "en": "Crimson Red Sparkle"
+     },
+     "hex": [
+      "#792B36"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13402",
+     "name": {
+      "de": "Klassisches Glitzer-Gold",
+      "en": "Classic Gold Sparkle"
+     },
+     "hex": [
+      "#CEA629"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA09": {
+   "name": "PLA Tough",
+   "preset": "pla_tough",
+   "colours": [
+    {
+     "code": "12300",
+     "name": {
+      "de": "Orange",
+      "en": "Orange"
+     },
+     "hex": [
+      "#FF7F41"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12600",
+     "name": {
+      "de": "Hellblau",
+      "en": "Light Blue"
+     },
+     "hex": [
+      "#0085AD"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12700",
+     "name": {
+      "de": "Lavendelblau",
+      "en": "Lavender Blue"
+     },
+     "hex": [
+      "#6667AB"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12102",
+     "name": {
+      "de": "Grau",
+      "en": "Gray"
+     },
+     "hex": [
+      "#515A6C"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12103",
+     "name": {
+      "de": "Silber",
+      "en": "Silver"
+     },
+     "hex": [
+      "#898D8D"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12500",
+     "name": {
+      "de": "Tannengrün",
+      "en": "Pine Green"
+     },
+     "hex": [
+      "#00482B"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12101",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#25282A"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12200",
+     "name": {
+      "de": "Zinnoberrot",
+      "en": "Vermilion Red"
+     },
+     "hex": [
+      "#DD3C22"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12100",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#F9F7F4"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12400",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     },
+     "hex": [
+      "#FEDB00"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA10": {
+   "name": "PLA Tough+",
+   "preset": "pla_tough_plus",
+   "colours": [
+    {
+     "code": "12104",
+     "name": {
+      "de": "",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12105",
+     "name": {
+      "de": "",
+      "en": "Gray"
+     },
+     "hex": [
+      "#AFB1AE"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12106",
+     "name": {
+      "de": "",
+      "en": "Silver"
+     },
+     "hex": [
+      "#959698"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12107",
+     "name": {
+      "de": "",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12301",
+     "name": {
+      "de": "",
+      "en": "Orange"
+     },
+     "hex": [
+      "#DC3A27"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12401",
+     "name": {
+      "de": "",
+      "en": "Yellow"
+     },
+     "hex": [
+      "#F4D53F"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "12601",
+     "name": {
+      "de": "",
+      "en": "Cyan"
+     },
+     "hex": [
+      "#009BD8"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA17": {
+   "name": "PLA Translucent",
+   "preset": "pla_translucent",
+   "colours": [
+    {
+     "code": "13210",
+     "name": {
+      "de": "",
+      "en": "Red"
+     },
+     "hex": [
+      "#B50011"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13211",
+     "name": {
+      "de": "",
+      "en": "Cherry Pink"
+     },
+     "hex": [
+      "#F5B6CD"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13301",
+     "name": {
+      "de": "",
+      "en": "Orange"
+     },
+     "hex": [
+      "#F74E02"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13410",
+     "name": {
+      "de": "",
+      "en": "Mellow Yellow"
+     },
+     "hex": [
+      "#F5DBAB"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13510",
+     "name": {
+      "de": "",
+      "en": "Light Jade"
+     },
+     "hex": [
+      "#96D8AF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13610",
+     "name": {
+      "de": "",
+      "en": "Ice Blue"
+     },
+     "hex": [
+      "#B8CDE9"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13611",
+     "name": {
+      "de": "",
+      "en": "Blue"
+     },
+     "hex": [
+      "#0047BB"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13612",
+     "name": {
+      "de": "",
+      "en": "Teal"
+     },
+     "hex": [
+      "#009FA1"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13710",
+     "name": {
+      "de": "",
+      "en": "Purple"
+     },
+     "hex": [
+      "#8344B0"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13711",
+     "name": {
+      "de": "",
+      "en": "Lavender"
+     },
+     "hex": [
+      "#B8ACD6"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA16": {
+   "name": "PLA Wood",
+   "preset": "pla_wood",
+   "colours": [
+    {
+     "code": "13505",
+     "name": {
+      "de": "Klassische Birke",
+      "en": "Classic Birch"
+     },
+     "hex": [
+      "#918669"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13107",
+     "name": {
+      "de": "Schwarze Walnuss",
+      "en": "Black Walnut"
+     },
+     "hex": [
+      "#4F3F24"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13801",
+     "name": {
+      "de": "Lehmbraun",
+      "en": "Clay Brown"
+     },
+     "hex": [
+      "#995F11"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13204",
+     "name": {
+      "de": "Rosenholz",
+      "en": "Rosewood"
+     },
+     "hex": [
+      "#4C241C"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13106",
+     "name": {
+      "de": "Weiße Eiche",
+      "en": "White Oak"
+     },
+     "hex": [
+      "#D6CCA3"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "13403",
+     "name": {
+      "de": "Ockergelb",
+      "en": "Ochre Yellow"
+     },
+     "hex": [
+      "#C98935"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFA50": {
+   "name": "PLA-CF",
+   "preset": "pla_cf",
+   "colours": [
+    {
+     "code": "14601",
+     "name": {
+      "de": "Königsblau",
+      "en": "Royal Blue"
+     },
+     "hex": [
+      "#2842AD"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "14600",
+     "name": {
+      "de": "Jeansblau",
+      "en": "Jeans Blue"
+     },
+     "hex": [
+      "#6E88BC"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "14101",
+     "name": {
+      "de": "Lava-Grau",
+      "en": "Lava Gray"
+     },
+     "hex": [
+      "#4D5054"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "14500",
+     "name": {
+      "de": "Matcha-Grün",
+      "en": "Matcha Green"
+     },
+     "hex": [
+      "#5C9748"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "14100",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "14700",
+     "name": {
+      "de": "Iris-Violett",
+      "en": "Iris Purple"
+     },
+     "hex": [
+      "#69398E"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "14200",
+     "name": {
+      "de": "Burgunderrot",
+      "en": "Burgundy Red"
+     },
+     "hex": [
+      "#951E23"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFN06": {
+   "name": "PPA-CF",
+   "preset": "ppa_cf",
+   "colours": [
+    {
+     "code": "73100",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFT02": {
+   "name": "PPS-CF",
+   "preset": "pps_cf",
+   "colours": [
+    {
+     "code": "76100",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFS04": {
+   "name": "PVA",
+   "preset": "pva",
+   "colours": [
+    {
+     "code": "66400",
+     "name": {
+      "de": "Klar",
+      "en": "Clear"
+     },
+     "hex": [
+      "#F0F1A8"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFS06": {
+   "name": "Support for ABS",
+   "preset": "support_abs",
+   "colours": [
+    {
+     "code": "66100",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFS03": {
+   "name": "Support for PA/PET",
+   "preset": "support_pa_pet",
+   "colours": [
+    {
+     "code": "65500",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     },
+     "hex": [
+      "#C0DF16"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFS02": {
+   "name": "Support for PLA",
+   "preset": "support_pla",
+   "colours": [
+    {
+     "code": "65104",
+     "name": {
+      "de": "",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFS05": {
+   "name": "Support for PLA/PETG",
+   "preset": "support_pla_petg",
+   "colours": [
+    {
+     "code": "65102",
+     "name": {
+      "de": "Natur",
+      "en": "Nature"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "65103",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFU04": {
+   "name": "TPU 85A",
+   "preset": "tpu_85a",
+   "colours": [
+    {
+     "code": "51305",
+     "name": {
+      "de": "",
+      "en": "Neon Orange"
+     },
+     "hex": [
+      "#F68B1B"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51500",
+     "name": {
+      "de": "",
+      "en": "Light Cyan"
+     },
+     "hex": [
+      "#C3E2D6"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51201",
+     "name": {
+      "de": "",
+      "en": "Flesh"
+     },
+     "hex": [
+      "#F3CFB2"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51107",
+     "name": {
+      "de": "",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51501",
+     "name": {
+      "de": "",
+      "en": "Lime Green"
+     },
+     "hex": [
+      "#CDEA80"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFU03": {
+   "name": "TPU 90A",
+   "preset": "tpu_90a",
+   "colours": [
+    {
+     "code": "51103",
+     "name": {
+      "de": "",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51105",
+     "name": {
+      "de": "",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51900",
+     "name": {
+      "de": "",
+      "en": "Frozen"
+     },
+     "hex": [
+      "#FFFFFF",
+      "#40B6E4"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "51901",
+     "name": {
+      "de": "",
+      "en": "Blaze"
+     },
+     "hex": [
+      "#D21B3C",
+      "#F1AAA8"
+     ],
+     "kind": "gradient"
+    },
+    {
+     "code": "51601",
+     "name": {
+      "de": "",
+      "en": "Crystal Blue"
+     },
+     "hex": [
+      "#7EB4E1"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51106",
+     "name": {
+      "de": "",
+      "en": "Quicksilver"
+     },
+     "hex": [
+      "#9EA2A2"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51700",
+     "name": {
+      "de": "",
+      "en": "Grape Jelly"
+     },
+     "hex": [
+      "#D6ABFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51800",
+     "name": {
+      "de": "",
+      "en": "Cocoa Brown"
+     },
+     "hex": [
+      "#5C4738"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFU01": {
+   "name": "TPU 95A",
+   "preset": "tpu_95a",
+   "colours": [
+    {
+     "code": "50101",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "50100",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFU00": {
+   "name": "TPU 95A HF",
+   "preset": "tpu_95a_hf",
+   "colours": [
+    {
+     "code": "51600",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     },
+     "hex": [
+      "#0072CE"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51101",
+     "name": {
+      "de": "Grau",
+      "en": "Gray"
+     },
+     "hex": [
+      "#898D8D"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51100",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#101820"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51200",
+     "name": {
+      "de": "Rot",
+      "en": "Red"
+     },
+     "hex": [
+      "#C8102E"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51102",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "51400",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     },
+     "hex": [
+      "#F3E600"
+     ],
+     "kind": "solid"
+    }
+   ]
+  },
+  "GFU02": {
+   "name": "TPU for AMS",
+   "preset": "tpu_for_ams",
+   "colours": [
+    {
+     "code": "53600",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     },
+     "hex": [
+      "#5898DD"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "53102",
+     "name": {
+      "de": "Grau",
+      "en": "Gray"
+     },
+     "hex": [
+      "#939393"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "53500",
+     "name": {
+      "de": "Neongrün",
+      "en": "Neon Green"
+     },
+     "hex": [
+      "#90FF1A"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "53101",
+     "name": {
+      "de": "Schwarz",
+      "en": "Black"
+     },
+     "hex": [
+      "#000000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "53200",
+     "name": {
+      "de": "Rot",
+      "en": "Red"
+     },
+     "hex": [
+      "#ED0000"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "53100",
+     "name": {
+      "de": "Weiß",
+      "en": "White"
+     },
+     "hex": [
+      "#FFFFFF"
+     ],
+     "kind": "solid"
+    },
+    {
+     "code": "53400",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     },
+     "hex": [
+      "#F9EF41"
+     ],
+     "kind": "solid"
+    }
+   ]
+  }
+ }
+}

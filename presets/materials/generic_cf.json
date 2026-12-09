@@ -1,0 +1,36 @@
+{
+  "label": "Kohlefaser-Filament (allgemein)",
+  "notes": "Rueckfall fuer jedes *-CF ohne eigenes Preset: matt, Fasern als feine Glitzerpunkte in Bahnrichtung.",
+  "roughness": 0.55,
+  "roughness_variation": 0.06,
+  "specular": 0.35,
+  "sheen": 0.1,
+  "sheen_roughness": 0.6,
+  "subsurface": 0.0,
+  "colour": {
+    "saturation": 0.6,
+    "value": 0.9
+  },
+  "micro_bump": {
+    "strength": 0.22,
+    "size_mm": 0.12,
+    "aspect": 3.0
+  },
+  "fibres": {
+    "density": 0.03,
+    "size_mm": 0.035,
+    "aspect": 4.0,
+    "roughness": 0.35,
+    "specular": 0.6,
+    "brightness": 1.08
+  },
+  "grain": {
+    "size_mm": 0.045,
+    "strength": 0.85,
+    "height": 0.6
+  },
+  "bead": {
+    "exponent": 6.0,
+    "overlap": 1.32
+  }
+}

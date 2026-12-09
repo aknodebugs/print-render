@@ -1,0 +1,19 @@
+{
+  "label": "PLA Metal",
+  "inherits": "pla",
+  "notes": "Feine Metallpigmente: gebuerstet-metallischer Schimmer.",
+  "roughness": 0.42,
+  "specular": 0.6,
+  "metallic": 0.35,
+  "specular_tint": 0.5,
+  "subsurface": 0.0,
+  "flakes": {
+    "density": 0.3,
+    "size_mm": 0.012,
+    "brightness": 1.5,
+    "tint": 0.85,
+    "metallic": 1.0,
+    "roughness": 0.3,
+    "tilt": 0.25
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "label": "Standard-Kunststoff",
+  "notes": "Basis fuer alle Presets; fehlende Felder anderer Presets kommen von hier.",
+  "roughness": 0.45,
+  "roughness_variation": 0.07,
+  "ior": 1.5,
+  "specular": 0.5,
+  "coat": 0.0,
+  "coat_roughness": 0.1,
+  "sheen": 0.0,
+  "sheen_roughness": 0.5,
+  "subsurface": 0.05,
+  "subsurface_radius_mm": 0.5,
+  "colour": {
+    "saturation": 1.0,
+    "value": 1.0,
+    "min_albedo": 0.012
+  },
+  "micro_bump": {
+    "strength": 0.1,
+    "size_mm": 0.25,
+    "aspect": 4.0
+  },
+  "fibres": null
+}

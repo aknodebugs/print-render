@@ -1,0 +1,21 @@
+{
+  "label": "PLA-CF",
+  "inherits": "generic_cf",
+  "notes": "Matt mit leichtem Seidenschimmer der PLA-Matrix; Fasern dezent.",
+  "roughness": 0.7,
+  "ior": 1.46,
+  "specular": 0.3,
+  "sheen": 0.08,
+  "colour": {
+    "saturation": 0.7,
+    "value": 0.92
+  },
+  "micro_bump": {
+    "strength": 0.18,
+    "size_mm": 0.14
+  },
+  "fibres": {
+    "density": 0.025,
+    "brightness": 1.06
+  }
+}

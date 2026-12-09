@@ -1,0 +1,37 @@
+{
+  "label": "ASA CF",
+  "inherits": "generic_cf",
+  "notes": "ASA-CF nach Bambu-Vasenmuster (Shop): Anthrazit, feine aber sichtbare Schichtlinien mit dünnen dunklen Fugen; auf der Lichtseite breiter, faseriger Seidenschimmer entlang der Bahnen; wenig Glitzer.",
+  "roughness": 0.5,
+  "ior": 1.53,
+  "specular": 0.34,
+  "sheen": 0.0,
+  "micro_bump": {
+    "strength": 0.35,
+    "size_mm": 0.12,
+    "aspect": 4.0
+  },
+  "roughness_variation": 0.1,
+  "sheen_roughness": 0.8,
+  "colour": {
+    "saturation": 0.08,
+    "min_albedo": 0.028
+  },
+  "fibres": {
+    "density": 0.02,
+    "size_mm": 0.02,
+    "aspect": 8.0,
+    "roughness": 0.3,
+    "specular": 0.5,
+    "brightness": 1.2
+  },
+  "grain": {
+    "size_mm": 0.05,
+    "strength": 0.65,
+    "height": 0.5
+  },
+  "bead": {
+    "exponent": 5.0,
+    "overlap": 1.2
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "label": "ASA Aero",
+  "inherits": "pla_aero",
+  "roughness": 0.88,
+  "ior": 1.53
+}

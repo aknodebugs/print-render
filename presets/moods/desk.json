@@ -1,0 +1,169 @@
+{
+  "label": "Schreibtisch, Tageslicht (helle Eiche)",
+  "notes": "Nussbaum-Schreibtisch mit grauer Filzunterlage, helle Wand, Pflanze, Buecher, Tasse, Monitor (aus). Weiches Fensterlicht von links.",
+  "lens_mm": 50,
+  "exposure": 0.0,
+  "look": "AgX - Medium High Contrast",
+  "dof": {
+    "fstop": 8
+  },
+  "environment": {
+    "type": "desk",
+    "desk": "light",
+    "mat": null,
+    "wall": "#DAD5CC",
+    "wall_distance": 0.55,
+    "decor": [
+      {
+        "type": "model",
+        "id": "potted_plant_04",
+        "pos": [
+          -0.1,
+          0.38
+        ],
+        "rot": 30
+      },
+      {
+        "type": "model",
+        "id": "book_encyclopedia_set_01",
+        "only": "book0",
+        "pos": [
+          0.12,
+          0.46
+        ],
+        "rot": -8
+      },
+      {
+        "type": "model",
+        "id": "alarm_clock_01",
+        "pos": [
+          0.15,
+          0.3
+        ],
+        "rot": -40
+      },
+      {
+        "type": "model",
+        "id": "ceramic_vase_01",
+        "pos": [
+          -0.26,
+          0.5
+        ],
+        "rot": 0
+      }
+    ]
+  },
+  "world": {
+    "hdri": "white_home_studio",
+    "strength": 0.8,
+    "rotation": 0
+  },
+  "lights": [
+    {
+      "name": "key",
+      "direction": [
+        -1.0,
+        -0.8,
+        1.1
+      ],
+      "power": 16.0,
+      "size": 0.5,
+      "colour": "#FFF4E8"
+    },
+    {
+      "name": "fill",
+      "direction": [
+        1.3,
+        -0.8,
+        0.4
+      ],
+      "power": 3.0,
+      "size": 1.5,
+      "colour": "#EAF0FF"
+    },
+    {
+      "name": "strip_left",
+      "direction": [
+        -1.4,
+        0.7,
+        0.6
+      ],
+      "power": 8.4,
+      "size": 0.1,
+      "colour": "#F4F7FF",
+      "size_y": 1.4
+    },
+    {
+      "name": "strip_right",
+      "direction": [
+        1.3,
+        0.5,
+        0.5
+      ],
+      "power": 13.2,
+      "size": 0.1,
+      "colour": "#FFFFFF",
+      "size_y": 1.4
+    },
+    {
+      "name": "top_strip",
+      "direction": [
+        0.0,
+        0.5,
+        1.0
+      ],
+      "power": 2.0,
+      "size": 0.06,
+      "colour": "#FFFFFF",
+      "size_y": 1.2
+    },
+    {
+      "name": "rake",
+      "direction": [
+        -1.7,
+        -0.35,
+        0.22
+      ],
+      "power": 5.0,
+      "size": 0.08,
+      "size_y": 0.7,
+      "colour": "#FFF4E8"
+    }
+  ],
+  "room_lights": [
+    {
+      "name": "window",
+      "location": [
+        -1.4,
+        0.1,
+        0.9
+      ],
+      "target": [
+        0,
+        0.3,
+        0.1
+      ],
+      "power": 45,
+      "size": 1.2,
+      "colour": "#EEF3FF"
+    },
+    {
+      "name": "ceiling",
+      "location": [
+        0.3,
+        -0.4,
+        1.6
+      ],
+      "target": [
+        0,
+        0.2,
+        0
+      ],
+      "power": 18,
+      "size": 1.0,
+      "colour": "#FFF4E8"
+    }
+  ],
+  "frame_margin": 1.4,
+  "frame_shift": 0.12
+}

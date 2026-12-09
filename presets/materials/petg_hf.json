@@ -1,0 +1,16 @@
+{
+  "label": "PETG HF",
+  "notes": "Etwas glaenzender als PLA, aber kein Hochglanz (gedruckte Bahnen streuen); an duennen Kanten durchscheinend (n ~ 1.57).",
+  "roughness": 0.3,
+  "roughness_variation": 0.06,
+  "ior": 1.57,
+  "specular": 0.55,
+  "coat": 0.0,
+  "coat_roughness": 0.1,
+  "subsurface": 0.3,
+  "subsurface_radius_mm": 1.0,
+  "micro_bump": {
+    "strength": 0.08,
+    "size_mm": 0.3
+  }
+}

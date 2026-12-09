@@ -1,0 +1,11 @@
+{
+  "label": "PLA Galaxy",
+  "inherits": "pla_sparkle",
+  "notes": "Dunkle Basis mit feinem silbrigem Sternenglitzer.",
+  "flakes": {
+    "density": 0.025,
+    "size_mm": 0.025,
+    "tint": 0.15,
+    "brightness": 2.0
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "label": "PLA Marble",
+  "inherits": "pla_matte",
+  "notes": "Steinoptik: matte Basis mit dunklen Koernern.",
+  "roughness": 0.72,
+  "speckle": {
+    "density": 0.05,
+    "size_mm": 0.05,
+    "aspect": 1.0,
+    "value": 0.28
+  }
+}

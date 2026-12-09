@@ -1,0 +1,423 @@
+"""Kern von print-render Studio (ohne Oberfläche): Einstellungen, Aufträge, Ordnerüberwachung,
+Leistungsregeln und die Ausführung von Blender im Hintergrund.
+
+Zustand liegt in ``%LOCALAPPDATA%\\print-render\\`` (config.json, jobs.json, studio.log).
+"""
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+import subprocess
+import threading
+import time
+import uuid
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from . import system
+
+ROOT = Path(__file__).resolve().parents[1]
+RENDER_PY = ROOT / "render.py"
+DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "print-render"
+DATA.mkdir(parents=True, exist_ok=True)
+CONFIG_FILE = DATA / "config.json"
+JOBS_FILE = DATA / "jobs.json"
+LOG_FILE = DATA / "studio.log"
+
+BLENDER_CANDIDATES = [r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe",
+                      r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"]
+
+DEFAULT_CONFIG = {
+    "blender": next((b for b in BLENDER_CANDIDATES if Path(b).is_file()), BLENDER_CANDIDATES[0]),
+    "output": str(ROOT / "output"),
+    "autostart_initialized": False,       # beim allerersten Start wird der Windows-Autostart einmal eingeschaltet
+    "update": {"check_on_start": True, "auto_install": True, "repo": "aknodebugs/print-render"},
+    # Standard-Rendereinstellungen für neue Aufträge
+    "render": {
+        "mood": "gaming", "filament": "ASA-CF/Schwarz", "bed": "auto", "layouts": "all",
+        "views": "three_quarter,three_quarter_back,front,left,top,detail", "format": "16:9,9:16",
+        "quality": "final", "video": True,
+        "printer": "X1C", "nozzle": 0.4, "layer_height": 0.2, "process": "", "walls": None, "infill": None,
+        "extra": "",
+    },
+    # Automatik
+    "watch": {
+        "enabled": False,
+        "folders": [],
+        "patterns": ["*.step", "*.stp"],
+        "exclude": ["#recycle", "kicad", "BoardLab-Bibliothek", "\\output\\", "_slice"],
+        "min_age_minutes": 10,            # Datei erst rendern, wenn sie so lange unverändert ist
+    },
+    # Leistung
+    "power": {
+        "mode": "load",                   # load = immer, außer andere Programme lasten GPU/CPU stark aus
+                                          # idle = nur im Leerlauf, always = immer, manual = nur auf Knopfdruck
+        "pause_gpu_percent": 35,          # Last durch ANDERE Programme (ohne Blender) -> kurz anhalten
+        "pause_after_seconds": 8,         # so lange muss die Last anhalten, bevor pausiert wird
+        "resume_after_seconds": 30,       # so lange muss sie weg sein, bevor es weitergeht
+        "idle_minutes": 5,                # so lange keine Eingabe -> Leerlauf
+        "pause_fullscreen": False,        # Vollbild-Anwendung im Vordergrund -> anhalten
+        "pause_processes": [],            # Programme, bei deren Start immer angehalten wird (z. B. "cs2")
+        "pause_cpu_percent": 60,          # andere Programme lasten die CPU so stark aus -> anhalten
+        "night_from": "23:00",            # in diesem Zeitfenster ohne Leerlauf-Bedingung rendern
+        "night_to": "07:00",
+        "night_enabled": True,
+        "release_gpu_after_minutes": 10,  # so lange pausiert -> Blender beenden, GPU-Speicher frei, später fortsetzen
+    },
+}
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in (over or {}).items():
+        out[k] = _merge(base[k], v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
+    return out
+
+
+def load_config() -> dict:
+    try:
+        return _merge(DEFAULT_CONFIG, json.loads(CONFIG_FILE.read_text(encoding="utf-8")))
+    except Exception:
+        return json.loads(json.dumps(DEFAULT_CONFIG))
+
+
+def save_config(cfg: dict) -> None:
+    CONFIG_FILE.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def log(msg: str) -> None:
+    line = time.strftime("%Y-%m-%d %H:%M:%S ") + msg
+    try:
+        with LOG_FILE.open("a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+# --------------------------------------------------------------------------- Aufträge
+
+@dataclass
+class Job:
+    source: str
+    settings: dict
+    id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
+    state: str = "wartend"            # wartend, läuft, pausiert, fertig, fehler, abgebrochen
+    auto: bool = False                # von der Ordnerüberwachung angelegt
+    added: float = field(default_factory=time.time)
+    finished: float = 0.0
+    images: int = 0
+    message: str = ""
+    source_mtime: float = 0.0
+
+    @property
+    def name(self) -> str:
+        return Path(self.source).name
+
+
+class JobStore:
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.jobs: list[Job] = []
+        try:
+            for d in json.loads(JOBS_FILE.read_text(encoding="utf-8")):
+                j = Job(**d)
+                if j.state in ("läuft", "pausiert"):
+                    j.state = "wartend"          # nach Neustart fortsetzen (vorhandene Bilder bleiben)
+                self.jobs.append(j)
+        except Exception:
+            pass
+
+    def save(self):
+        with self.lock:
+            JOBS_FILE.write_text(json.dumps([asdict(j) for j in self.jobs], indent=1, ensure_ascii=False),
+                                 encoding="utf-8")
+
+    def add(self, source: str, settings: dict, auto=False) -> Job:
+        with self.lock:
+            j = Job(str(source), dict(settings), auto=auto,
+                    source_mtime=Path(source).stat().st_mtime if Path(source).exists() else 0.0)
+            self.jobs.append(j)
+            self.save()
+            return j
+
+    def next_waiting(self) -> Job | None:
+        with self.lock:
+            return next((j for j in self.jobs if j.state == "wartend"), None)
+
+    def known(self, source: str) -> Job | None:
+        with self.lock:
+            src = os.path.normcase(source)
+            cands = [j for j in self.jobs if os.path.normcase(j.source) == src]
+            return max(cands, key=lambda j: j.added) if cands else None
+
+
+# --------------------------------------------------------------------------- Ordnerüberwachung
+
+def scan_folders(cfg: dict, store: JobStore) -> list[str]:
+    """Neue oder geänderte CAD-Dateien in den überwachten Ordnern -> Aufträge."""
+    w = cfg["watch"]
+    if not w["enabled"]:
+        return []
+    added = []
+    now = time.time()
+    excl = [e.lower() for e in w["exclude"]]
+    for folder in w["folders"]:
+        for dirpath, dirnames, files in os.walk(folder):
+            low = dirpath.lower() + "\\"
+            if any(e in low for e in excl):
+                dirnames[:] = []
+                continue
+            for fn in files:
+                if not any(fnmatch.fnmatch(fn.lower(), p) for p in w["patterns"]):
+                    continue
+                f = os.path.join(dirpath, fn)
+                try:
+                    mt = os.stat(f).st_mtime
+                except OSError:
+                    continue
+                if now - mt < w["min_age_minutes"] * 60:
+                    continue                          # wird vermutlich gerade noch bearbeitet
+                j = store.known(f)
+                if j is not None and j.source_mtime >= mt:
+                    continue
+                store.add(f, cfg["render"], auto=True)
+                added.append(f)
+    if added:
+        log(f"Überwachung: {len(added)} neue/geänderte Datei(en)")
+    return added
+
+
+# --------------------------------------------------------------------------- Leistungsregeln
+
+def _in_window(start: str, end: str) -> bool:
+    t = time.localtime()
+    now = t.tm_hour * 60 + t.tm_min
+    a = int(start[:2]) * 60 + int(start[3:5])
+    b = int(end[:2]) * 60 + int(end[3:5])
+    return a <= now < b if a <= b else (now >= a or now < b)
+
+
+class PowerGate:
+    """Entscheidet, ob gerade gerendert werden darf. Gibt (erlaubt, Grund) zurück.
+
+    Modus „load“: gerendert wird immer – außer andere Programme (nicht unser Blender) belasten GPU oder
+    CPU spürbar. Eine Messung im Hintergrund trennt die eigene Last von der des Nutzers."""
+
+    def __init__(self):
+        self.cpu = system.CpuMeter()
+        self.own_cpu = system.OwnCpu()
+        self.ncpu = os.cpu_count() or 8
+        self._procs: set[str] = set()
+        self._procs_t = 0.0
+        self.own_pid: int | None = None
+        self.gpu_others: float | None = None
+        self.cpu_others = 0.0
+        self.busy_since = 0.0          # Beginn der aktuellen Lastphase
+        self.free_since = time.time()  # Beginn der aktuellen lastfreien Phase
+        self.paused_for_load = False
+        self._stop = threading.Event()
+        threading.Thread(target=self._sample, daemon=True).start()
+
+    def _sample(self):
+        while not self._stop.is_set():
+            pid = self.own_pid
+            own = set(system._process_tree(pid)) if pid else set()
+            gpu = system.gpu_busy_by_others(own)             # dauert ~2 s
+            total = self.cpu.percent()
+            mine = self.own_cpu.percent(pid, self.ncpu)
+            self.gpu_others = gpu
+            self.cpu_others = max(0.0, total - mine)
+            self._stop.wait(1.0)
+
+    def check(self, cfg: dict, own_running: bool, own_pid: int | None = None) -> tuple[bool, str]:
+        p = cfg["power"]
+        self.own_pid = own_pid
+        if p["mode"] == "manual":
+            return True, "manuell"
+        if p["pause_processes"]:
+            if time.time() - self._procs_t > 15:
+                own = set(system._process_tree(own_pid)) if own_pid else set()
+                self._procs = system.running_processes(own)
+                self._procs_t = time.time()
+            blocked = [n for n in p["pause_processes"] if n.lower() in self._procs]
+            if blocked:
+                return False, f"{blocked[0]} läuft"
+        if p["pause_fullscreen"] and system.foreground_fullscreen():
+            return False, "Vollbild-Anwendung aktiv"
+        if p["mode"] == "load":
+            now = time.time()
+            gpu = self.gpu_others or 0.0
+            busy = gpu > p["pause_gpu_percent"] or self.cpu_others > p["pause_cpu_percent"]
+            if busy:
+                self.busy_since = self.busy_since or now
+                self.free_since = 0.0
+            else:
+                self.free_since = self.free_since or now
+                self.busy_since = 0.0
+            if not self.paused_for_load and busy and now - self.busy_since >= p["pause_after_seconds"]:
+                self.paused_for_load = True
+            elif self.paused_for_load and not busy and now - self.free_since >= p["resume_after_seconds"]:
+                self.paused_for_load = False
+            if self.paused_for_load:
+                return False, f"Last durch andere Programme (GPU {gpu:.0f} %, CPU {self.cpu_others:.0f} %)"
+            return True, f"frei (GPU {gpu:.0f} %, CPU {self.cpu_others:.0f} % durch andere)"
+        cpu = self.cpu_others
+        if not own_running and cpu > p["pause_cpu_percent"]:
+            return False, f"CPU {cpu:.0f} % belegt"
+        if p["mode"] == "always":
+            return True, "immer"
+        if p["night_enabled"] and _in_window(p["night_from"], p["night_to"]):
+            return True, "Nachtfenster"
+        idle = system.idle_seconds()
+        if idle >= p["idle_minutes"] * 60:
+            return True, f"Leerlauf seit {idle / 60:.0f} min"
+        return False, f"in Benutzung (Eingabe vor {idle:.0f} s)"
+
+
+# --------------------------------------------------------------------------- Ausführung
+
+def render_command(cfg: dict, job: Job) -> list[str]:
+    s = job.settings
+    cmd = [cfg["blender"], "-b", "--factory-startup", "-P", str(RENDER_PY), "--",
+           "--input", job.source, "--output", cfg["output"], "--skip-existing",
+           "--mood", s["mood"], "--layouts", s["layouts"], "--views", s["views"],
+           "--format", s["format"], "--quality", s["quality"], "--bed", s["bed"],
+           "--printer", s["printer"], "--nozzle", str(s["nozzle"])]
+    if s.get("video"):
+        cmd += ["--video", "turntable", "--with-images"]
+    if s.get("filament"):
+        cmd += ["--filament", s["filament"]]
+    if s.get("layer_height"):
+        cmd += ["--layer-height", str(s["layer_height"])]
+    if s.get("process"):
+        cmd += ["--process", s["process"]]
+    if s.get("walls"):
+        cmd += ["--walls", str(int(s["walls"]))]
+    if s.get("infill") not in (None, ""):
+        cmd += ["--infill", str(s["infill"])]
+    for kv in (s.get("extra") or "").split():
+        cmd += ["--set", kv]
+    return cmd
+
+
+class Runner(threading.Thread):
+    """Arbeitet die Aufträge ab: startet Blender mit niedriger Priorität, hält es an, wenn die
+    Leistung gebraucht wird, und setzt es fort (bzw. startet neu, ohne fertige Bilder zu wiederholen)."""
+
+    def __init__(self, store: JobStore, on_change=None):
+        super().__init__(daemon=True)
+        self.store = store
+        self.on_change = on_change or (lambda *a: None)
+        self.gate = PowerGate()
+        self.cfg = load_config()
+        self.proc: subprocess.Popen | None = None
+        self.job: Job | None = None
+        self.paused_since = 0.0
+        self.status = "bereit"
+        self.user_paused = False          # Knopf "Pause" in der Oberfläche
+        self.force_run = False            # Knopf "Jetzt rendern": Leistungsregeln ignorieren
+        self._stop = threading.Event()
+        self.last_line = ""
+
+    def stop(self):
+        self._stop.set()
+        self._kill()
+
+    def _kill(self):
+        if self.proc and self.proc.poll() is None:
+            try:
+                system.resume(self.proc.pid)
+            except Exception:
+                pass
+            self.proc.kill()
+
+    def cancel_current(self):
+        if self.job:
+            self.job.state = "abgebrochen"
+            self._kill()
+
+    def _reader(self, proc: subprocess.Popen, job: Job):
+        for line in proc.stdout:
+            line = line.rstrip()
+            if not line or line.startswith("Fra:"):
+                continue
+            if line.startswith("Bild "):
+                job.images += 1
+            if line.startswith(("Bild ", "FEHLER", "Mood", "Baugruppe", "Teil ", "Anordnung", "Gesliced",
+                                "Slicen", "STEP", "  [", "Druckplatte", "Geometrie")):
+                self.last_line = line.strip()
+                job.message = self.last_line
+                self.on_change()
+            log(f"[{job.name}] {line}")
+
+    def run(self):
+        while not self._stop.is_set():
+            self.cfg = load_config()
+            alive = self.proc is not None and self.proc.poll() is None
+            allowed, why = self.gate.check(self.cfg, own_running=alive, own_pid=self.proc.pid if alive else None)
+            if self.user_paused:
+                allowed, why = False, "von Hand pausiert"
+            elif self.force_run:
+                allowed, why = True, "von Hand gestartet"
+            running = self.proc is not None and self.proc.poll() is None
+
+            if running:
+                if not allowed and not self.paused_since:
+                    system.suspend(self.proc.pid)
+                    self.paused_since = time.time()
+                    self.job.state = "pausiert"
+                    log(f"Pause ({why}): {self.job.name}")
+                elif allowed and self.paused_since:
+                    system.resume(self.proc.pid)
+                    self.paused_since = 0.0
+                    self.job.state = "läuft"
+                    log(f"Weiter ({why}): {self.job.name}")
+                elif self.paused_since and time.time() - self.paused_since > \
+                        self.cfg["power"]["release_gpu_after_minutes"] * 60:
+                    # lange Pause: Blender beenden, GPU-Speicher freigeben; später mit --skip-existing weiter
+                    log(f"Lange Pause, Blender beendet (GPU frei): {self.job.name}")
+                    self.job.state = "wartend"
+                    self.job.message = "unterbrochen – wird fortgesetzt"
+                    self._kill()
+                    self.proc.wait()
+                    self.proc, self.job, self.paused_since = None, None, 0.0
+            elif self.proc is not None:
+                rc = self.proc.wait()
+                if self.job.state != "abgebrochen" and self.job.state != "wartend":
+                    self.job.state = "fertig" if rc == 0 else "fehler"
+                    if rc != 0 and not self.job.message.startswith("FEHLER"):
+                        self.job.message = f"Blender-Rückgabewert {rc}: {self.last_line}"
+                self.job.finished = time.time()
+                log(f"Auftrag {self.job.state}: {self.job.name}")
+                self.proc, self.job, self.paused_since = None, None, 0.0
+                self.force_run = False if self.store.next_waiting() is None else self.force_run
+                self.store.save()
+            elif allowed:
+                job = self.store.next_waiting()
+                if job is not None:
+                    self._start(job)
+            if not running:
+                scan_folders(self.cfg, self.store) if int(time.time()) % 60 < 3 else None
+            self.status = (f"rendert {self.job.name}" if self.job and not self.paused_since
+                           else f"pausiert: {why}" if self.job else f"wartet ({why})")
+            self.on_change()
+            self._stop.wait(2.0)
+
+    def _start(self, job: Job):
+        cmd = render_command(self.cfg, job)
+        log("Start: " + " ".join(cmd))
+        env = dict(os.environ, PYTHONIOENCODING="utf-8")
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                     encoding="utf-8", errors="replace", cwd=str(ROOT), env=env,
+                                     creationflags=system.CREATE_NO_WINDOW | system.BELOW_NORMAL_PRIORITY_CLASS)
+        self.job = job
+        job.state = "läuft"
+        job.images = 0
+        job.message = "startet …"
+        self.store.save()
+        threading.Thread(target=self._reader, args=(self.proc, job), daemon=True).start()
+
+
+def output_dir_for(cfg: dict, job: Job) -> Path:
+    return Path(cfg["output"]) / Path(job.source).name.split(".")[0]

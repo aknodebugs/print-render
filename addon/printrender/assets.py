@@ -1,0 +1,273 @@
+"""Poly-Haven-Assets (CC0, offline in assets/polyhaven/): Scan-Texturen, HDRIs, Modelle (bpy).
+
+Laden mit ``python tools/fetch_assets.py``. Fehlt ein Asset, liefern die Funktionen None und die
+Szene fällt auf die prozeduralen Varianten zurück.
+"""
+from __future__ import annotations
+
+import math
+import os
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+
+ROOT = Path(os.environ.get("PRINTRENDER_ASSETS") or (Path(__file__).resolve().parents[2] / "assets" / "polyhaven"))
+
+# echte Kachelgrösse der Scan-Texturen in Metern (Poly-Haven-Angabe)
+TEXTURE_SIZE_M = {
+    "wood_table_001": 1.5, "dark_wood": 2.0, "kitchen_wood": 0.6, "brown_leather": 0.4,
+    "beige_wall_001": 3.0, "white_rough_plaster": 1.0, "painted_concrete": 2.0,
+    "plywood": 0.5, "concrete_wall_006": 2.0,      # echte Scan-Grösse laut Poly Haven
+}
+
+
+def available() -> bool:
+    return ROOT.is_dir()
+
+
+def _img(path: Path, colour: bool):
+    img = bpy.data.images.load(str(path), check_existing=True)
+    if not colour:
+        img.colorspace_settings.name = "Non-Color"
+    return img
+
+
+def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_scale=1.0,
+                  bump=1.0, rotate_deg=0.0, size_m: float | None = None, antitile: bool = False,
+                  grime: float = 0.0):
+    """Material aus Scan-Texturen (Farbe, Rauheit, Normal), Projektion über Objektkoordinaten
+    in echter Grösse. tint: lineare RGB-Multiplikation (z. B. Wand umfärben).
+    antitile: zweite, gedrehte und verschobene Abtastung, per Rauschen eingeblendet -> keine sichtbare
+    Kachelwiederholung bei kleinen Scans (Spiel-Look). grime: 0..1 Gebrauchsspuren (dunkle Flecken,
+    angegriffene Stellen matter/glänzender, feine Kratzer) wie auf einer echten Werkbank."""
+    d = ROOT / "textures" / tex_id
+    diff = next(iter(d.glob("diff.*")), None)
+    if diff is None:
+        return None
+    m = bpy.data.materials.new(name or tex_id)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    s = 1.0 / (size_m or TEXTURE_SIZE_M.get(tex_id, 1.0))
+    mp.inputs["Scale"].default_value = (s, s, s)
+    mp.inputs["Rotation"].default_value = (0, 0, math.radians(rotate_deg))
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+
+    mask = None
+    mp2 = None
+    if antitile:
+        mp2 = nt.nodes.new("ShaderNodeMapping")
+        mp2.inputs["Scale"].default_value = (s * 0.93, s * 0.93, s)
+        mp2.inputs["Rotation"].default_value = (0, 0, math.radians(rotate_deg + 3.0))
+        mp2.inputs["Location"].default_value = (0.37, 0.61, 0)
+        nt.links.new(tc.outputs["Object"], mp2.inputs["Vector"])
+        nz = nt.nodes.new("ShaderNodeTexNoise")
+        nz.inputs["Scale"].default_value = 1.3 * s
+        nz.inputs["Detail"].default_value = 3.0
+        nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+        mr = nt.nodes.new("ShaderNodeMapRange")
+        mr.inputs["From Min"].default_value = 0.44
+        mr.inputs["From Max"].default_value = 0.56
+        nt.links.new(nz.outputs["Fac"], mr.inputs["Value"])
+        mask = mr.outputs["Result"]
+
+    def _one(path, colour, mapping):
+        n = nt.nodes.new("ShaderNodeTexImage")
+        n.image = _img(path, colour)
+        n.projection = "BOX"
+        n.projection_blend = 0.2
+        n.interpolation = "Cubic"
+        nt.links.new(mapping.outputs["Vector"], n.inputs["Vector"])
+        return n
+
+    class _Out:            # gleiche Schnittstelle wie ein Bildknoten: .outputs["Color"]
+        def __init__(self, sock):
+            self.outputs = {"Color": sock}
+
+    def tex(path, colour):
+        a = _one(path, colour, mp)
+        if mask is None:
+            return a
+        b2 = _one(path, colour, mp2)
+        mx = nt.nodes.new("ShaderNodeMix")
+        mx.data_type = "RGBA"
+        nt.links.new(mask, mx.inputs[0])
+        nt.links.new(a.outputs["Color"], mx.inputs[6])
+        nt.links.new(b2.outputs["Color"], mx.inputs[7])
+        return _Out(mx.outputs[2])
+
+    cd = tex(diff, True)
+    col = cd.outputs["Color"]
+    if tint is not None:
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MULTIPLY"
+        mix.inputs[0].default_value = 1.0
+        nt.links.new(col, mix.inputs[6])
+        mix.inputs[7].default_value = (*tint, 1)
+        col = mix.outputs[2]
+    grime_fac = None
+    if grime > 0:
+        # grossflächige Verschmutzung + Flecken (Öl, Kaffee) + Abrieb, alles in Metern
+        g1 = nt.nodes.new("ShaderNodeTexNoise")
+        g1.inputs["Scale"].default_value = 4.0
+        g1.inputs["Detail"].default_value = 8.0
+        g1.inputs["Roughness"].default_value = 0.65
+        nt.links.new(tc.outputs["Object"], g1.inputs["Vector"])
+        g2 = nt.nodes.new("ShaderNodeTexVoronoi")
+        g2.inputs["Scale"].default_value = 9.0
+        nt.links.new(tc.outputs["Object"], g2.inputs["Vector"])
+        gr = nt.nodes.new("ShaderNodeMapRange")
+        gr.inputs["From Min"].default_value = 0.45
+        gr.inputs["From Max"].default_value = 0.75
+        nt.links.new(g1.outputs["Fac"], gr.inputs["Value"])
+        sp = nt.nodes.new("ShaderNodeMapRange")          # einzelne runde Flecken
+        sp.inputs["From Min"].default_value = 0.06
+        sp.inputs["From Max"].default_value = 0.02
+        nt.links.new(g2.outputs["Distance"], sp.inputs["Value"])
+        mx = nt.nodes.new("ShaderNodeMath")
+        mx.operation = "MAXIMUM"
+        nt.links.new(gr.outputs["Result"], mx.inputs[0])
+        sps = nt.nodes.new("ShaderNodeMath")
+        sps.operation = "MULTIPLY"
+        sps.inputs[1].default_value = 0.6
+        nt.links.new(sp.outputs["Result"], sps.inputs[0])
+        nt.links.new(sps.outputs[0], mx.inputs[1])
+        amt = nt.nodes.new("ShaderNodeMath")
+        amt.operation = "MULTIPLY"
+        amt.use_clamp = True
+        amt.inputs[1].default_value = grime
+        nt.links.new(mx.outputs[0], amt.inputs[0])
+        grime_fac = amt.outputs[0]
+        dk = nt.nodes.new("ShaderNodeMix")
+        dk.data_type = "RGBA"
+        dk.blend_type = "MULTIPLY"
+        dk.inputs[7].default_value = (0.42, 0.38, 0.34, 1)
+        nt.links.new(grime_fac, dk.inputs[0])
+        nt.links.new(col, dk.inputs[6])
+        col = dk.outputs[2]
+    nt.links.new(col, b.inputs["Base Color"])
+    rough = next(iter(d.glob("rough.*")), None)
+    if rough:
+        r = tex(rough, False)
+        mth = nt.nodes.new("ShaderNodeMath")
+        mth.operation = "MULTIPLY"
+        mth.use_clamp = True
+        mth.inputs[1].default_value = roughness_scale
+        nt.links.new(r.outputs["Color"], mth.inputs[0])
+        rout = mth.outputs[0]
+        if grime_fac is not None:
+            # Flecken sind fettig (glänzender), Abrieb matter
+            rg = nt.nodes.new("ShaderNodeMix")
+            rg.data_type = "FLOAT"
+            rg.inputs[3].default_value = 0.38
+            nt.links.new(grime_fac, rg.inputs[0])
+            nt.links.new(rout, rg.inputs[2])
+            rout = rg.outputs[0]
+        nt.links.new(rout, b.inputs["Roughness"])
+    nor = next(iter(d.glob("nor_gl.*")), None)
+    if nor and bump > 0:
+        n = tex(nor, False)
+        nm = nt.nodes.new("ShaderNodeNormalMap")
+        nm.inputs["Strength"].default_value = bump
+        nt.links.new(n.outputs["Color"], nm.inputs["Color"])
+        nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+def hdri_world(hdri_id: str, strength: float, rotation_deg: float = 0.0, tint=None):
+    """Welt-Beleuchtung aus HDRI: liefert natürliches Umgebungslicht und echte Spiegelungen."""
+    f = ROOT / "hdris" / f"{hdri_id}.hdr"
+    if not f.is_file():
+        return None
+    sc = bpy.context.scene
+    world = bpy.data.worlds.new(f"hdri_{hdri_id}")
+    sc.world = world
+    world.use_nodes = True
+    nt = world.node_tree
+    bg = nt.nodes["Background"]
+    env = nt.nodes.new("ShaderNodeTexEnvironment")
+    env.image = bpy.data.images.load(str(f), check_existing=True)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Rotation"].default_value = (0, 0, math.radians(rotation_deg))
+    nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
+    nt.links.new(mp.outputs["Vector"], env.inputs["Vector"])
+    out = env.outputs["Color"]
+    if tint is not None:
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MULTIPLY"
+        mix.inputs[0].default_value = 1.0
+        nt.links.new(out, mix.inputs[6])
+        mix.inputs[7].default_value = (*tint, 1)
+        out = mix.outputs[2]
+    nt.links.new(out, bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = strength
+    return world
+
+
+_MODEL_CACHE: dict[str, list] = {}
+
+
+_HELPER_PREFIX = ("wdg_", "hlp_", "Sphere_stash", "cur_")
+
+
+def model(model_id: str, parent, location, rot_deg=0.0, height_m: float | None = None,
+          name_filter: str | None = None):
+    """Poly-Haven-Modell anhängen (echte Grösse), auf den Tisch stellen (Unterkante z=0).
+
+    name_filter: nur sichtbare Teile, deren Name dies enthält (z. B. einige Bücher aus einem Set).
+    Rigs (Armaturen, Bone-Widgets) werden mitgeladen, aber nicht gerendert.
+    Rückgabe: Empty, an dem das Modell hängt, oder None wenn das Asset fehlt.
+    """
+    f = ROOT / "models" / model_id / f"{model_id}.blend"
+    if not f.is_file():
+        return None
+    with bpy.data.libraries.load(str(f), link=False) as (src, dst):
+        dst.objects = list(src.objects)
+    obs = [o for o in dst.objects if o is not None]
+    sc = bpy.context.scene
+    for o in obs:
+        # Rig-Treiber der Modelle (z. B. Wecker) brauchen Steuer-Properties, die hier fehlen:
+        # entfernen, die Ruhepose reicht für ein Standbild
+        if o.animation_data:
+            o.animation_data_clear()
+        if o.data is not None and getattr(o.data, "animation_data", None):
+            o.data.animation_data_clear()
+        sc.collection.objects.link(o)
+    visible = []
+    for o in obs:
+        helper = o.name.startswith(_HELPER_PREFIX) or o.type not in ("MESH", "ARMATURE", "EMPTY")
+        wanted = o.type == "MESH" and not helper and (not name_filter or name_filter in o.name)
+        if o.type == "MESH" and not wanted:
+            o.hide_render = o.hide_viewport = True
+        if wanted:
+            visible.append(o)
+    if not visible:
+        for o in obs:
+            bpy.data.objects.remove(o, do_unlink=True)
+        return None
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ Vector(c) for o in visible for c in o.bound_box]
+    lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+    hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    centre = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
+    scale = (height_m / max(hi.z - lo.z, 1e-6)) if height_m else 1.0
+    holder = bpy.data.objects.new(f"decor_{model_id}", None)
+    sc.collection.objects.link(holder)
+    holder.parent = parent
+    for o in obs:
+        if o.parent is None:                 # nur Wurzeln umhängen, Hierarchie bleibt intakt
+            mw = o.matrix_world.copy()
+            mw.translation -= centre
+            o.parent = holder
+            o.matrix_parent_inverse.identity()
+            o.matrix_basis = mw              # lokal im Holder: Unterkante-Mitte im Ursprung
+    holder.location = location
+    holder.rotation_euler = (0, 0, math.radians(rot_deg))
+    holder.scale = (scale, scale, scale)
+    return holder

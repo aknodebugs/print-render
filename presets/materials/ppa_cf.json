@@ -1,0 +1,36 @@
+{
+  "label": "PPA-CF",
+  "inherits": "pa_cf",
+  "notes": "PPA-CF nach Bambu-Shopfotos (Düse, Spiegel): tiefschwarz, dichtes Salz-und-Pfeffer-Glitzern aus Faserenden, Schichtlinien praktisch unsichtbar, Lichtkanten nur aus Glitzerkörnern.",
+  "roughness": 0.62,
+  "roughness_variation": 0.05,
+  "specular": 0.2,
+  "sheen": 0.0,
+  "sheen_roughness": 0.45,
+  "colour": {
+    "saturation": 0.05,
+    "min_albedo": 0.014
+  },
+  "micro_bump": {
+    "strength": 0.2,
+    "size_mm": 0.3,
+    "aspect": 1.5
+  },
+  "fibres": {
+    "density": 0.14,
+    "size_mm": 0.022,
+    "aspect": 1.5,
+    "roughness": 0.12,
+    "specular": 1.0,
+    "brightness": 2.6
+  },
+  "grain": {
+    "size_mm": 0.03,
+    "strength": 0.95,
+    "height": 0.7
+  },
+  "bead": {
+    "exponent": 7.0,
+    "overlap": 1.18
+  }
+}

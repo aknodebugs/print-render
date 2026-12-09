@@ -1,0 +1,131 @@
+{
+  "label": "Werkbank, Werkstatt",
+  "notes": "Multiplex-Werkbank vor Betonwand, Werkzeug (Schlüssel, Schraubendreher, Maßband, Sprühdose, Werkzeugkasten, Schraubstock, Handschuhe). Werkstatt-HDRI, kühles Neonröhren-Oberlicht plus warmes Fensterlicht.",
+  "lens_mm": 85,
+  "exposure": 0.0,
+  "look": "AgX - Medium High Contrast",
+  "dof": {
+    "fstop": 3.5
+  },
+  "environment": {
+    "type": "desk",
+    "desk": "workbench",
+    "mat": null,
+    "wall": "#8E8C88",
+    "wall_texture": "concrete_wall_006",
+    "wall_distance": 1.4,
+    "decor": [
+      {
+        "type": "model",
+        "id": "metal_toolbox",
+        "pos": [
+          -0.35,
+          0.75
+        ],
+        "rot": 4
+      },
+      {
+        "type": "model",
+        "id": "bench_vice_01",
+        "pos": [
+          0.45,
+          0.6
+        ],
+        "rot": -15
+      },
+      {
+        "type": "model",
+        "id": "lubricant_spray",
+        "pos": [
+          0.16,
+          0.34
+        ],
+        "rot": 30
+      },
+      {
+        "type": "model",
+        "id": "combination_wrench",
+        "pos": [
+          0.09,
+          -0.06
+        ],
+        "rot": 71
+      },
+      {
+        "type": "model",
+        "id": "measuring_tape_01",
+        "pos": [
+          -0.12,
+          0.17
+        ],
+        "rot": 37
+      },
+      {
+        "type": "model",
+        "id": "garden_gloves_01",
+        "pos": [
+          0.26,
+          0.2
+        ],
+        "rot": 152
+      }
+    ],
+    "grime": 0.55,
+    "antitile": true
+  },
+  "world": {
+    "hdri": "autoshop_01",
+    "strength": 0.5,
+    "rotation": 0
+  },
+  "lights": [
+    {
+      "name": "key",
+      "direction": [
+        -1.2,
+        -0.4,
+        1.3
+      ],
+      "power": 16.0,
+      "size": 1.2,
+      "colour": "#FFF0DC"
+    },
+    {
+      "name": "fill",
+      "direction": [
+        1.3,
+        -0.9,
+        0.5
+      ],
+      "power": 1.5,
+      "size": 2.0,
+      "colour": "#E4ECFF"
+    },
+    {
+      "name": "top_strip",
+      "direction": [
+        0.1,
+        0.2,
+        1.0
+      ],
+      "power": 5.0,
+      "size": 0.05,
+      "size_y": 1.2,
+      "colour": "#EEF3FF"
+    },
+    {
+      "name": "rake",
+      "direction": [
+        1.9,
+        -0.5,
+        0.35
+      ],
+      "power": 12.0,
+      "size": 0.5,
+      "size_y": 0.8,
+      "colour": "#FFF6EC"
+    }
+  ],
+  "frame_margin": 1.3,
+  "frame_shift": 0.06
+}

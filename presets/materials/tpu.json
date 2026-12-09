@@ -1,0 +1,11 @@
+{
+  "label": "TPU",
+  "notes": "Weich-elastisch: samtiger Glanz, leicht durchscheinend.",
+  "roughness": 0.52,
+  "specular": 0.4,
+  "ior": 1.5,
+  "sheen": 0.2,
+  "sheen_roughness": 0.4,
+  "subsurface": 0.15,
+  "subsurface_radius_mm": 0.8
+}

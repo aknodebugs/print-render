@@ -1,0 +1,16 @@
+{
+  "label": "PLA Matte",
+  "inherits": "pla",
+  "notes": "Stumpfe, kreidige Oberflaeche; Farben wirken etwas pudrig.",
+  "roughness": 0.56,
+  "roughness_variation": 0.05,
+  "specular": 0.45,
+  "subsurface": 0.04,
+  "colour": {
+    "saturation": 0.9
+  },
+  "micro_bump": {
+    "strength": 0.12,
+    "size_mm": 0.08
+  }
+}

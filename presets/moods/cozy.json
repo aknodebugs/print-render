@@ -1,0 +1,153 @@
+{
+  "label": "Gemuetlich",
+  "notes": "Eichentisch, warme Wand, Lederunterlage; warmes Lampenlicht am Abend.",
+  "lens_mm": 50,
+  "exposure": 0.0,
+  "look": "AgX - Medium High Contrast",
+  "dof": {
+    "fstop": 5.6
+  },
+  "environment": {
+    "type": "desk",
+    "desk": "oak",
+    "mat": "leather",
+    "wall": "#CDBBA5",
+    "wall_distance": 0.55,
+    "decor": [
+      {
+        "type": "model",
+        "id": "potted_plant_04",
+        "pos": [
+          -0.1,
+          0.38
+        ],
+        "rot": 30
+      },
+      {
+        "type": "model",
+        "id": "book_encyclopedia_set_01",
+        "only": "book0",
+        "pos": [
+          0.12,
+          0.46
+        ],
+        "rot": -8
+      },
+      {
+        "type": "model",
+        "id": "ceramic_vase_01",
+        "pos": [
+          -0.26,
+          0.5
+        ],
+        "rot": 0
+      },
+      {
+        "type": "model",
+        "id": "alarm_clock_01",
+        "pos": [
+          0.15,
+          0.3
+        ],
+        "rot": -40
+      }
+    ]
+  },
+  "world": {
+    "hdri": "wooden_lounge",
+    "strength": 0.6,
+    "rotation": 120
+  },
+  "lights": [
+    {
+      "name": "key",
+      "direction": [
+        -1.0,
+        -0.8,
+        1.1
+      ],
+      "power": 16.0,
+      "size": 0.4,
+      "colour": "#FFC58A"
+    },
+    {
+      "name": "fill",
+      "direction": [
+        1.3,
+        -0.8,
+        0.4
+      ],
+      "power": 2.5,
+      "size": 1.5,
+      "colour": "#FFDDB8"
+    },
+    {
+      "name": "strip_left",
+      "direction": [
+        -1.4,
+        0.7,
+        0.6
+      ],
+      "power": 5.4,
+      "size": 0.1,
+      "colour": "#FFD2A0",
+      "size_y": 1.4
+    },
+    {
+      "name": "strip_right",
+      "direction": [
+        1.3,
+        0.5,
+        0.5
+      ],
+      "power": 7.8,
+      "size": 0.1,
+      "colour": "#FFE2C0",
+      "size_y": 1.4
+    },
+    {
+      "name": "top_strip",
+      "direction": [
+        0.0,
+        0.5,
+        1.0
+      ],
+      "power": 1.5,
+      "size": 0.06,
+      "colour": "#FFD2A0",
+      "size_y": 1.2
+    },
+    {
+      "name": "rake",
+      "direction": [
+        -1.7,
+        -0.35,
+        0.22
+      ],
+      "power": 4.0,
+      "size": 0.08,
+      "size_y": 0.7,
+      "colour": "#FFD9B0"
+    }
+  ],
+  "room_lights": [
+    {
+      "name": "lamp",
+      "location": [
+        -0.5,
+        0.2,
+        0.6
+      ],
+      "target": [
+        0,
+        0.3,
+        0
+      ],
+      "power": 6,
+      "size": 0.25,
+      "colour": "#FFB066"
+    }
+  ],
+  "frame_margin": 1.4,
+  "frame_shift": 0.12
+}

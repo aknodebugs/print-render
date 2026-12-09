@@ -1,0 +1,22 @@
+{
+  "label": "PETG-CF",
+  "inherits": "generic_cf",
+  "notes": "Satiniert-matt, etwas mehr Glanz als PLA-CF; Fasern gut sichtbar.",
+  "roughness": 0.64,
+  "ior": 1.57,
+  "specular": 0.34,
+  "sheen": 0.06,
+  "colour": {
+    "saturation": 0.7,
+    "value": 0.92
+  },
+  "micro_bump": {
+    "strength": 0.18,
+    "size_mm": 0.14
+  },
+  "fibres": {
+    "density": 0.03,
+    "roughness": 0.32,
+    "brightness": 1.08
+  }
+}

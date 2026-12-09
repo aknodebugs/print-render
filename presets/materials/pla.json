@@ -1,0 +1,14 @@
+{
+  "label": "PLA",
+  "notes": "Satiniert, dezenter Glanz; leicht transluzent an Kanten (n ~ 1.46).",
+  "roughness": 0.4,
+  "ior": 1.46,
+  "specular": 0.5,
+  "subsurface": 0.12,
+  "subsurface_radius_mm": 0.5,
+  "micro_bump": {
+    "strength": 0.1,
+    "size_mm": 0.25
+  },
+  "roughness_variation": 0.07
+}

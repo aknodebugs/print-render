@@ -1,0 +1,95 @@
+{
+  "label": "Studio",
+  "notes": "Neutrales Produktfoto: hellgraue Hohlkehle, grosse weiche Lichtquellen, leicht warmes Hauptlicht. Lichtrichtungen relativ zur Kamera (Kamera bei -Y).",
+  "lens_mm": 70,
+  "exposure": 0.0,
+  "look": "AgX - Medium High Contrast",
+  "world": {
+    "hdri": "studio_small_08",
+    "strength": 0.35,
+    "rotation": 0
+  },
+  "lights": [
+    {
+      "name": "key",
+      "direction": [
+        -1.0,
+        -0.8,
+        1.1
+      ],
+      "power": 20.0,
+      "size": 0.5,
+      "colour": "#FFF6EC"
+    },
+    {
+      "name": "fill",
+      "direction": [
+        1.3,
+        -0.8,
+        0.4
+      ],
+      "power": 5.0,
+      "size": 1.5,
+      "colour": "#EEF3FF"
+    },
+    {
+      "name": "strip_left",
+      "direction": [
+        -1.4,
+        0.7,
+        0.6
+      ],
+      "power": 9.6,
+      "size": 0.1,
+      "colour": "#FFFFFF",
+      "size_y": 1.4
+    },
+    {
+      "name": "strip_right",
+      "direction": [
+        1.3,
+        0.5,
+        0.5
+      ],
+      "power": 14.4,
+      "size": 0.1,
+      "colour": "#FFFFFF",
+      "size_y": 1.4
+    },
+    {
+      "name": "top_strip",
+      "direction": [
+        0.0,
+        0.5,
+        1.0
+      ],
+      "power": 2.25,
+      "size": 0.06,
+      "colour": "#FFFFFF",
+      "size_y": 1.2
+    },
+    {
+      "name": "rake",
+      "direction": [
+        -1.7,
+        -0.35,
+        0.22
+      ],
+      "power": 5.0,
+      "size": 0.08,
+      "size_y": 0.7,
+      "colour": "#FFFFFF"
+    }
+  ],
+  "environment": {
+    "type": "cyclorama",
+    "colour": "#D6D6D9",
+    "roughness": 0.55,
+    "behind": 1.3,
+    "radius": 3.0,
+    "height": 9.0,
+    "width": 16.0,
+    "front": 10.0
+  },
+  "dof": null
+}

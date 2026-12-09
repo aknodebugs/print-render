@@ -1,0 +1,12 @@
+{
+  "label": "PLA Glow",
+  "inherits": "pla",
+  "notes": "Nachleuchtend: im Licht pastellig-milchig.",
+  "roughness": 0.5,
+  "subsurface": 0.25,
+  "subsurface_radius_mm": 0.8,
+  "colour": {
+    "saturation": 0.7,
+    "value": 1.05
+  }
+}
