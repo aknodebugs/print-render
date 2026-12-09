@@ -506,6 +506,23 @@ class MainWindow(QMainWindow):
         import threading
         threading.Thread(target=work, daemon=True).start()
 
+    def update_between_jobs(self) -> bool:
+        """Zwischen zwei Aufträgen (Runner-Thread): höchstens alle 20 min prüfen und ggf. einspielen.
+        True = neu installiert, die App startet gleich neu und der Auftrag wird nicht begonnen."""
+        c = self.cfg["update"]
+        if not (c["check_on_start"] and c["auto_install"]) or time.time() - getattr(self, "_upd_t", 0) < 1200:
+            return False
+        self._upd_t = time.time()
+        info = update.check()
+        if not info.available or info.dirty:
+            return False
+        ok, msg = update.install()
+        core.log("Update zwischen Aufträgen: " + msg)
+        if ok:
+            info.available = True
+            self.bridge.update_done.emit(info, msg)
+        return ok
+
     # ------------------------------------------------------------------ Galerie / Protokoll
     def _gallery_tab(self):
         w = QWidget()
@@ -672,6 +689,7 @@ def main():
     bridge = Bridge()
     runner = core.Runner(store, on_change=bridge.changed.emit)
     win = MainWindow(store, runner, bridge)
+    runner.pre_start = win.update_between_jobs
     tray = QSystemTrayIcon(_icon(), app)
     menu = QMenu()
     a_show = QAction("Fenster öffnen", menu)

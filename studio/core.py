@@ -319,6 +319,7 @@ class Runner(threading.Thread):
         self.force_run = False            # Knopf "Jetzt rendern": Leistungsregeln ignorieren
         self._stop = threading.Event()
         self.last_line = ""
+        self.pre_start = None             # Rückruf vor jedem Auftragsstart; True = Start abbrechen (z. B. Neustart nach Update)
 
     def stop(self):
         self._stop.set()
@@ -396,6 +397,8 @@ class Runner(threading.Thread):
             elif allowed:
                 job = self.store.next_waiting()
                 if job is not None:
+                    if self.pre_start and self.pre_start():
+                        continue
                     self._start(job)
             if not running:
                 scan_folders(self.cfg, self.store) if int(time.time()) % 60 < 3 else None

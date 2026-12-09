@@ -76,7 +76,7 @@ def _cyclorama(size: float, cfg: dict) -> bpy.types.Object:
     return ob
 
 
-def build_mood(mood: dict, lo: Vector, hi: Vector) -> bpy.types.Object:
+def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Object:
     """Umgebung + Licht um das Teil aufbauen. Rückgabe: Rig-Empty (Teilmitte am Boden)."""
     sc = bpy.context.scene
     size = max((hi - lo).length, 0.01)
@@ -106,6 +106,23 @@ def build_mood(mood: dict, lo: Vector, hi: Vector) -> bpy.types.Object:
                             col(l.get("colour", "#FFFFFF")),
                             size * l["size_y"] if l.get("size_y") else None, l.get("spread"))
         ob.parent = rig
+    # Teillicht: wirkt NUR auf das gedruckte Teil (Lichtverknüpfung). Ein kleiner, heller Streifen setzt
+    # an jeder Schicht eine feine Glanzlinie – so liest man im Foto die FDM-Struktur, ohne den Raum
+    # heller zu machen.
+    pl = mood.get("part_lights") or []
+    if pl and objs:
+        recv = bpy.data.collections.new("pr_part_receivers")
+        for o in objs:
+            if o.name not in recv.objects:
+                recv.objects.link(o)
+        for l in pl:
+            v = Vector(l["direction"]).normalized() * d * l.get("distance", 1.0)
+            ob = bb._area_light(f"partlight_{l.get('name', 'l')}", target + v, target,
+                                l["power"] * v.length ** 2 * gain, size * l.get("size", 1.0),
+                                col(l.get("colour", "#FFFFFF")),
+                                size * l["size_y"] if l.get("size_y") else None, l.get("spread"))
+            ob.light_linking.receiver_collection = recv
+            ob.parent = rig
     # Raumlicht in echten Massen (Meter, Watt): beleuchtet Tisch und Deko
     for l in mood.get("room_lights", []):
         loc = Vector(l["location"])
@@ -271,7 +288,7 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
         visible = [o for o in objs if not o.hide_render]
         lo, hi = bb.world_bbox(visible)
         target = (lo + hi) / 2
-        rig = build_mood(mood, lo, hi)
+        rig = build_mood(mood, lo, hi, visible)
         for view in views:
             if view.kind in ("detail", "seam") and layout != "upright":
                 continue

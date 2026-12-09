@@ -160,5 +160,19 @@
     "margin": 0.1,
     "exposure_ev": 0.12,
     "light_deg": 10.0
-  }
+  },
+  "part_lights": [
+    {
+      "name": "sheen",
+      "direction": [
+        -1.2,
+        -0.9,
+        0.8
+      ],
+      "power": 3.0,
+      "size": 0.08,
+      "size_y": 1.0,
+      "colour": "#F4F2FF"
+    }
+  ]
 }

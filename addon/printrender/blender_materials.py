@@ -227,6 +227,43 @@ def build_material(preset: dict, rgba: tuple, name: str,
         rough_out = B.mix_float(flake_mask, rough_out, fl.get("roughness", 0.15))
         metal_out = B.mix_float(flake_mask, preset.get("metallic", 0.0), fl.get("metallic", 1.0))
 
+    # --- Schicht-Streifigkeit: jede Schicht hat leicht andere Rauheit/Helligkeit (Extrusions-
+    # schwankungen, Kühlung), und zwar fleckig entlang des Umfangs. Selbst wenn eine einzelne 0,2-mm-
+    # Schicht im Bild nur ~1 px breit ist, bleibt als Mittel über 2-4 Schichten das unregelmässige
+    # waagrechte Streifenmuster, an dem man im Foto ein FDM-Teil erkennt.
+    lv = {"rough": 0.10, "albedo": 0.07, "patch_mm": 22.0, "layer_mm": 0.2, "bump": 0.25, "step": 1.1, "white": 0.12}
+    lv.update(preset.get("layer_var") or {})
+    zsep = B.node("ShaderNodeSeparateXYZ")
+    B.link(coord, zsep.inputs[0])
+    xsep = zsep
+    lidx = B.math("FLOOR", B.math("DIVIDE", B.math("ADD", zsep.outputs["Z"], 0.00031), lv["layer_mm"] * MM))
+    lcomb = B.node("ShaderNodeCombineXYZ")
+    inv_patch = 1.0 / (lv["patch_mm"] * MM)
+    B.link(B.math("MULTIPLY", xsep.outputs["X"], inv_patch / 1000.0), lcomb.inputs["X"])
+    B.link(B.math("MULTIPLY", xsep.outputs["Y"], inv_patch / 1000.0), lcomb.inputs["Y"])
+    B.link(B.math("MULTIPLY", lidx, lv["step"]), lcomb.inputs["Z"])
+    lnoise = B.node("ShaderNodeTexNoise")
+    lnoise.inputs["Scale"].default_value = 1000.0
+    lnoise.inputs["Detail"].default_value = 1.0
+    lnoise.inputs["Roughness"].default_value = 0.5
+    B.link(lcomb.outputs[0], lnoise.inputs["Vector"])
+    lw = B.node("ShaderNodeTexWhiteNoise", noise_dimensions="1D")      # reiner Zufall je Schicht
+    B.link(lidx, lw.inputs["W"])
+    lay = B.math("ADD", B.math("MULTIPLY", lnoise.outputs["Factor"], 1.0 - lv["white"]), B.math("MULTIPLY", lw.outputs["Value"], lv["white"]))
+    lay_c = B.math("SUBTRACT", lay, 0.5)                              # um 0 verteilt
+    tn = B.node("ShaderNodeNewGeometry")
+    tz = B.node("ShaderNodeSeparateXYZ")
+    B.link(tn.outputs["True Normal"], tz.inputs[0])
+    vmask = B.node("ShaderNodeMapRange")
+    B.link(B.math("ABSOLUTE", tz.outputs["Z"], 0.0), vmask.inputs["Value"])
+    vmask.inputs["From Min"].default_value = 0.7
+    vmask.inputs["From Max"].default_value = 0.35
+    lay_c = B.math("MULTIPLY", lay_c, vmask.outputs["Result"])
+    colour = B.mix_colour(1.0, colour, B.math("ADD", 1.0, B.math("MULTIPLY", lay_c, 2.0 * lv["albedo"])), blend="MULTIPLY")
+    rough_out = B.math("ADD", rough_out, B.math("MULTIPLY", lay_c, 2.0 * lv["rough"]))
+    layer_h = B.math("MULTIPLY", lay_c, 2.0)
+    height = B.math("ADD", height, B.math("MULTIPLY", layer_h, lv["bump"]))
+
     # --- Unterseite: Abdruck der Druckplatte (Attribut pr_plate aus der Geometrie)
     pf_cfg = PLATE_FINISH[preset.get("plate") or PLATE]
     att = B.node("ShaderNodeAttribute", attribute_name="pr_plate")
@@ -347,6 +384,16 @@ def build_material(preset: dict, rgba: tuple, name: str,
     jit = B.math("MULTIPLY", B.math("SUBTRACT", bead_att, 0.5), horiz.outputs["Result"])
     rough_j = B.math("ADD", bsdf_rough_src[0], B.math("MULTIPLY", jit, preset.get("bead_rough_jitter", 0.12)))
     B.link(rough_j, bsdf.inputs["Roughness"])
+    # --- Kantenverrundung: gedruckte Kanten sind nie rasiermesserscharf (Wulst, Elefantenfuss);
+    # der Bevel-Normalenversatz fängt dort feine Glanzlinien und nimmt den CAD-Look.
+    bev_r = preset.get("edge_round_mm", 0.22)
+    if bev_r > 0:
+        bev = B.node("ShaderNodeBevel")
+        bev.samples = 6
+        bev.inputs["Radius"].default_value = bev_r * MM
+        if normal is not None:
+            B.link(normal, bev.inputs["Normal"])
+        normal = bev.outputs["Normal"]
     if normal is not None:
         B.link(normal, bsdf.inputs["Normal"])
 
