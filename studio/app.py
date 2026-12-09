@@ -622,6 +622,8 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ Aktualisierung
     def _tick(self):
+        if self.isVisible():
+            self.dashboard.refresh()
         idle = system.idle_seconds()
         g = system.gpu_usage()
         self.sysinfo.setText(f"Leerlauf {idle / 60:.0f} min  |  GPU {g[0]:.0f} %, {g[1] / 1024:.1f} GB" if g

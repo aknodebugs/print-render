@@ -380,7 +380,15 @@ def render_still(cam, path: Path, res=(1600, 1000), samples=96, view_transform="
         sc.render.border_min_x, sc.render.border_min_y, sc.render.border_max_x, sc.render.border_max_y = x0, y0, x1, y1
     if os.environ.get("PRINTRENDER_FILTER"):
         sc.cycles.filter_width = float(os.environ["PRINTRENDER_FILTER"])
-    bpy.ops.render.render(write_still=True)
+    from . import live
+    target = live.enabled()
+    if target and not crop:
+        sc.cycles.use_auto_tile = True
+        sc.cycles.tile_size = live.TILE_SIZE
+        with live.Live(target, Path(path).name, samples, sc.view_settings.exposure, res):
+            bpy.ops.render.render(write_still=True)
+    else:
+        bpy.ops.render.render(write_still=True)
     if POST is not False and not os.environ.get("PRINTRENDER_NOPOST"):
         from . import post
         post.finish_file(path, POST)

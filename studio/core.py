@@ -20,6 +20,7 @@ from . import system
 ROOT = Path(__file__).resolve().parents[1]
 RENDER_PY = ROOT / "render.py"
 DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "print-render"
+LIVE_FILE = DATA / "live.png"              # Live-Vorschau des laufenden Renders (schreibt Blender, liest die Oberfläche)
 DATA.mkdir(parents=True, exist_ok=True)
 CONFIG_FILE = DATA / "config.json"
 JOBS_FILE = DATA / "jobs.json"
@@ -413,7 +414,7 @@ class Runner(threading.Thread):
     def _start(self, job: Job):
         cmd = render_command(self.cfg, job)
         log("Start: " + " ".join(cmd))
-        env = dict(os.environ, PYTHONIOENCODING="utf-8")
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", PRINTRENDER_LIVE=str(LIVE_FILE))
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                      encoding="utf-8", errors="replace", cwd=str(ROOT), env=env,
                                      creationflags=system.CREATE_NO_WINDOW | system.BELOW_NORMAL_PRIORITY_CLASS)

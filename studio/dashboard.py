@@ -1,6 +1,7 @@
 """Übersichtsseite: Status, aktuelles Bild, Warteschlange, Last der anderen Programme."""
 from __future__ import annotations
 
+import json
 import time
 from collections import deque
 from pathlib import Path
@@ -88,15 +89,21 @@ class ImageCard(QLabel):
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.path = ""
 
-    def load(self, path: str | None):
-        if path == self.path:
+    clicked = None
+
+    def mousePressEvent(self, e):
+        if callable(self.clicked):
+            self.clicked()
+
+    def load(self, path: str | None, force=False):
+        if path == self.path and not force:
             return
         self.path = path or ""
         self._pm = None
         if path:
             img = QImage(path)
             if not img.isNull():
-                self._pm = QPixmap.fromImage(img.scaledToWidth(min(img.width(), 1400), Qt.SmoothTransformation))
+                self._pm = QPixmap.fromImage(img.scaledToWidth(min(img.width(), 1600), Qt.SmoothTransformation))
         self.update()
 
     def paintEvent(self, _):
@@ -112,7 +119,8 @@ class ImageCard(QLabel):
             p.setPen(QColor(theme.MUTED))
             p.drawText(r, Qt.AlignCenter, "Noch kein Bild")
         else:
-            s = max(r.width() / self._pm.width(), r.height() / self._pm.height())
+            f = min if getattr(self, "fit", False) else max
+            s = f(r.width() / self._pm.width(), r.height() / self._pm.height())
             w, h = self._pm.width() * s, self._pm.height() * s
             p.drawPixmap(QRectF(r.center().x() - w / 2, r.center().y() - h / 2, w, h), self._pm,
                          QRectF(self._pm.rect()))
@@ -200,6 +208,9 @@ class Dashboard(QWidget):
         lw.setLayout(left)
         lw.setMinimumWidth(380)
         self.hero_img = ImageCard(300)
+        self.hero_img.clicked = self.open_big
+        self.hero_img.setCursor(Qt.PointingHandCursor)
+        self.hero_img.setToolTip("Klicken: groß anzeigen (während des Renderns live)")
         row.addWidget(lw, 5)
         pad = QVBoxLayout()
         pad.setContentsMargins(0, 12, 12, 12)
@@ -243,6 +254,35 @@ class Dashboard(QWidget):
         lower.addWidget(c2, 4)
         root.addLayout(lower)
         root.addStretch(1)
+
+    # ------------------------------------------------------------------ Live
+    big = None
+
+    def _live(self, job) -> dict | None:
+        if not job:
+            return None
+        try:
+            info = json.loads(core.LIVE_FILE.with_name(core.LIVE_FILE.name + ".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if time.time() - info.get("time", 0) > 90 or not core.LIVE_FILE.exists():
+            return None
+        return info
+
+    def open_big(self):
+        if self.big is None:
+            from PySide6.QtWidgets import QDialog
+            self.big = QDialog(self.win)
+            self.big.resize(1500, 880)
+            lay = QVBoxLayout(self.big)
+            lay.setContentsMargins(10, 10, 10, 10)
+            self.big.img = ImageCard(400)
+            self.big.img.fit = True
+            lay.addWidget(self.big.img)
+        self.big.img.load(str(core.LIVE_FILE) if self._live(self.win.runner.job) else self.hero_img.path, force=True)
+        self.big.setWindowTitle("Vorschau")
+        self.big.show()
+        self.big.raise_()
 
     # ------------------------------------------------------------------ Daten
     def _recent_images(self, n=4) -> list[str]:
@@ -310,7 +350,16 @@ class Dashboard(QWidget):
         self.s_cpu.set(f"{g.cpu_others:.0f} %", f"Pause ab {lim_c} %", theme.WARN if g.cpu_others > lim_c else None)
         self.spark.push(gpu, g.cpu_others, lim)
         imgs = self._recent_images()
+        live = self._live(job)
+        if live:
+            self.hero_img.load(str(core.LIVE_FILE), force=True)
+            self.why.setText(f"LIVE  ·  {live.get('name', '')}  ·  {live.get('percent', 0)} %  ·  "
+                             f"{live.get('elapsed', 0) / 60:.1f} min")
+            if self.big and self.big.isVisible():
+                self.big.img.load(str(core.LIVE_FILE), force=True)
+                self.big.setWindowTitle(f"Live – {live.get('name', '')} – {live.get('percent', 0)} %")
         if imgs:
-            self.hero_img.load(imgs[0])
+            if not live:
+                self.hero_img.load(imgs[0])
             for t, path in zip(self.thumbs, imgs[1:] + [None] * 3):
                 t.load(path)
