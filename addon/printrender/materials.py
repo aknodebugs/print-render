@@ -72,6 +72,11 @@ SCHEMA: dict = {
     # Farbkörner (Marble, Wood): value < 1 dunkler, > 1 heller als die Grundfarbe
     "speckle": {"density": (0.0, 1.0), "size_mm": (0.005, 2.0), "aspect": (1.0, 20.0), "value": (0.0, 5.0)},
     "grain": {"size_mm": (0.005, 1.0), "strength": (0.0, 1.0), "height": (0.05, 3.0)},
+    # Schicht-Streifigkeit, Staub/Flecken und Kantenverrundung (siehe blender_materials.py)
+    "layer_var": {"rough": (0.0, 0.5), "albedo": (0.0, 0.5), "patch_mm": (1.0, 200.0), "layer_mm": (0.05, 1.0),
+                  "bump": (0.0, 2.0), "step": (0.1, 10.0), "white": (0.0, 1.0)},
+    "dust": {"specks": (0.0, 0.5), "speck_mm": (0.02, 2.0), "blotch": (0.0, 2.0), "blotch_mm": (1.0, 200.0)},
+    "edge_round_mm": (0.0, 2.0),
     # Bahnquerschnitt: exponent 2 = rund … 8 = fast eckig; overlap > 1 = flachere Fugen
     "bead": {"exponent": (2.0, 10.0), "overlap": (1.0, 1.6)},
 }

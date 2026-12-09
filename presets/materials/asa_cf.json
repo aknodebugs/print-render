@@ -1,18 +1,18 @@
 {
   "label": "ASA CF",
   "inherits": "generic_cf",
-  "notes": "ASA-CF nach Bambu-Vasenmuster (Shop): Anthrazit, feine aber sichtbare Schichtlinien mit dünnen dunklen Fugen; auf der Lichtseite breiter, faseriger Seidenschimmer entlang der Bahnen; wenig Glitzer.",
-  "roughness": 0.5,
+  "notes": "ASA-CF nach echten Fotos des Nutzers (X1C): feines, gleichmaessiges Sandstrahl-/Pulverlack-Korn mit winzigen Glitzerpunkten, Schichtlinien kaum sichtbar, satiner Schimmer an streifenden Flaechen, anthrazit statt tiefschwarz.",
+  "roughness": 0.46,
   "ior": 1.53,
-  "specular": 0.34,
-  "sheen": 0.0,
+  "specular": 0.42,
+  "sheen": 0.25,
   "micro_bump": {
     "strength": 0.35,
     "size_mm": 0.12,
     "aspect": 4.0
   },
   "roughness_variation": 0.1,
-  "sheen_roughness": 0.8,
+  "sheen_roughness": 0.55,
   "colour": {
     "saturation": 0.08,
     "min_albedo": 0.028
@@ -26,12 +26,22 @@
     "brightness": 1.2
   },
   "grain": {
-    "size_mm": 0.05,
-    "strength": 0.65,
+    "size_mm": 0.1,
+    "strength": 0.6,
     "height": 0.5
   },
   "bead": {
-    "exponent": 5.0,
-    "overlap": 1.2
+    "exponent": 4.0,
+    "overlap": 1.05
+  },
+  "layer_var": {
+    "rough": 0.05,
+    "albedo": 0.035,
+    "bump": 0.15
+  },
+  "dust": {
+    "specks": 0.012,
+    "speck_mm": 0.12,
+    "blotch": 0.05
   }
 }
