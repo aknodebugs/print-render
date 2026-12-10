@@ -6,8 +6,9 @@
   "exposure": -0.35,
   "look": "AgX - Medium High Contrast",
   "dof": {
-    "fstop": 2.8,
-    "max_blur_px": 5.0
+    "fstop": 8.0,
+    "max_blur_px": 1.5,
+    "max_fstop": 512
   },
   "accent": [
     "#9B30FF",
@@ -134,7 +135,7 @@
     "light_gain": 0.25,
     "hue_deg": 16.0,
     "warmth": 0.12,
-    "fstop": 2.0
+    "fstop": 1.0
   },
   "part_lights": [
     {

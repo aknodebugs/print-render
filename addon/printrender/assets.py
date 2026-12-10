@@ -119,7 +119,7 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         n.image = _img(path, colour)
         n.projection = "BOX"
         n.projection_blend = 0.2
-        n.interpolation = "Cubic"
+        n.interpolation = "Linear"        # Cubic (B-Spline) zeichnet den Scan sichtbar weich
         nt.links.new(mapping.outputs["Vector"], n.inputs["Vector"])
         return n
 
@@ -284,7 +284,7 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         if axis:
             # Maserung im Massstab des Teils: lange Streifen (Jahresringe ~3 mm breit, dm-lang),
             # mal heller, mal dunkler – der 2-m-Scan liefert das in Nahaufnahmen nicht
-            l2, a2 = size / 0.06, size / 0.003
+            l2, a2 = size / 0.04, size / 0.0006       # feine Maserlinien (~0,6 mm), knackig statt Schlieren
             gs = nt.nodes.new("ShaderNodeMapping")
             gs.vector_type = "POINT"
             gs.inputs["Scale"].default_value = (l2, a2, a2) if axis == "u" else (a2, l2, a2)
