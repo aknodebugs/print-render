@@ -118,7 +118,7 @@ DEFAULT_CONFIG = {
     "render": {
         "mood": "gaming", "filament": "ASA-CF/Schwarz", "bed": "auto", "layouts": "all",
         "views": "three_quarter,three_quarter_back,front,left,top,detail", "format": "16:9,9:16",
-        "quality": "final", "video": True, "video_layout": "stable",
+        "quality": "final", "video": True, "video_layout": "auto",
         "distances": "nah,normal,weit", "distance_var": 15,
         "printer": "X1C", "nozzle": 0.4, "layer_height": 0.2, "process": "", "walls": None, "infill": None,
         "extra": "",
@@ -239,6 +239,12 @@ class JobStore:
                                  encoding="utf-8")
 
     def add(self, source: str, settings: dict, auto=False) -> Job:
+        settings = dict(settings)
+        if "res" not in settings:                      # Auflösung (4K/1080p) beim Hinzufügen festhalten
+            try:
+                settings["res"] = load_config().get("render", {}).get("res", "4k")
+            except Exception:
+                settings["res"] = "4k"
         with self.lock:
             j = Job(str(source), dict(settings), auto=auto,
                     source_mtime=Path(source).stat().st_mtime if Path(source).exists() else 0.0,
@@ -527,6 +533,8 @@ def render_command(cfg: dict, job: Job, source: str | None = None) -> list[str]:
            "--printer", s["printer"], "--nozzle", str(s["nozzle"])]
     what = render_what(s)
     vlay = ["--video-layout", s.get("video_layout") or "stable"]
+    if s.get("res") == "1080":
+        cmd += ["--long-edge", "1920"]
     if what == "alles":
         cmd += ["--video", "turntable", "--with-images"] + vlay
     elif what == "video":
@@ -879,4 +887,5 @@ def image_dir_for(cfg: dict, job: Job) -> Path:
     import re
     s = job.settings
     tag = s.get("material") or re.sub(r"[^a-z0-9]+", "_", (s.get("filament") or "").lower()).strip("_")
-    return output_dir_for(cfg, job) / (s.get("mood", "") + (f"-{tag}" if tag else ""))
+    return output_dir_for(cfg, job) / (s.get("mood", "") + (f"-{tag}" if tag else "") +
+                                       ("-1080p" if s.get("res") == "1080" else ""))

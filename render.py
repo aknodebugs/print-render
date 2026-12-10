@@ -122,7 +122,10 @@ def _args():
     ap.add_argument("--with-images", action="store_true",
                     help="mit --video: danach auch die Standbilder rendern (Studio: ein Auftrag = Bilder + Kamerafahrt)")
     ap.add_argument("--video-layout", default="stable",
-                    help="Anordnung im Video (Standard: stable = sicher hingelegt, nichts balanciert)")
+                    help="Anordnung(en) im Video, Komma-Liste (Standard: stable = sicher hingelegt). "
+                         "auto = Einzelteil hingelegt, Baugruppe zusammengebaut + auseinandergebaut")
+    ap.add_argument("--long-edge", type=int,
+                    help="Lange Bildkante in Pixel für Bilder und Videos (z. B. 1920 = 1080p, 3840 = 4K)")
     ap.add_argument("--seconds", type=float, default=12.0, help="Videolänge in Sekunden")
     ap.add_argument("--arc", type=float, default=80.0, help="Kamerabogen in Grad (Kamera fährt, Teil steht)")
     ap.add_argument("--fps", type=int, default=30)
@@ -253,7 +256,7 @@ def _render_scene(a, name, root, stats, res) -> int:
     from printrender import blender_build as bb
 
     tag = a.material or (_slug(a.filament) if a.filament else "")
-    out = Path(a.output) / name / (a.mood + (f"-{tag}" if tag else ""))
+    out = Path(a.output) / name / (a.mood + (f"-{tag}" if tag else "") + ("-1080p" if a.long_edge == 1920 else ""))
     if getattr(a, "image_dir", ""):
         out = Path(a.image_dir)
     objs = [o for o in bpy.data.objects if o.parent == root]
@@ -280,12 +283,21 @@ def _render_scene(a, name, root, stats, res) -> int:
         print(f"Mood '{mood['label']}', {len(layouts)} Anordnung(en) × {len(views)} Ansicht(en) × {len(formats)} Format(e), "
               f"Qualität {a.quality} ({dev}) -> {out}")
         t2 = time.perf_counter()
+        if a.long_edge:
+            from printrender import moods as _m, video as _v
+            for q in _m.QUALITY.values():
+                q["long_edge"] = a.long_edge
+            _v.VIDEO_QUALITY["final"]["long_edge"] = a.long_edge
         if a.only_custom:
             layouts, views = [], []
         if a.video and not a.only_custom:
             from printrender import video
-            layout = parse_layouts(a.video_layout)[0]
-            for fmt in formats:
+            if a.video_layout.strip().lower() == "auto":
+                asm = [o for o in objs if o.get("pr_asm") is not None]
+                vlayouts = (["assembled"] + (["exploded"] if len(asm) >= 2 else [])) if asm else ["stable"]
+            else:
+                vlayouts = parse_layouts(a.video_layout)
+            for layout, fmt in [(L, f) for L in vlayouts for f in formats]:
                 suffix = "" if fmt == "16:9" else "_" + fmt.replace(":", "x")
                 vf = out / f"kamerafahrt_{layout}{suffix}.mp4"
                 if a.skip_existing and vf.exists():

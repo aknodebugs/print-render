@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy,
+from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy,
                                QVBoxLayout, QWidget)
 
 from . import core, theme
@@ -214,9 +214,22 @@ class Dashboard(QWidget):
         btns.setVerticalSpacing(8)
         self.b_pause = QPushButton("Pause")
         self.b_pause.clicked.connect(win._toggle_pause)
-        self.b_now = QPushButton("Jetzt rendern")
+        self.b_now = QPushButton("Auto rendern")
         self.b_now.setObjectName("primary")
-        self.b_now.clicked.connect(win._force)
+        self.b_now.setToolTip("Alles: alle Anordnungen (wie gedruckt, hingelegt, angelehnt, gestapelt …; Baugruppe "
+                              "zusammengebaut und auseinandergebaut), mehrere Perspektiven und je Anordnung ein Video.\n"
+                              "Wirkt auf die Datei unten in „Schnell ansehen“, sonst auf den nächsten Auftrag.")
+        self.b_now.clicked.connect(lambda: self._render_kind("alles"))
+        self.b_photo = QPushButton("Foto rendern")
+        self.b_photo.setToolTip("Schnell ansehen: genau die eingestellte Ansicht als Foto.\n"
+                                "Sonst: alle Fotos des nächsten Auftrags, ohne Video.")
+        self.b_photo.clicked.connect(lambda: self._render_kind("foto"))
+        self.b_video = QPushButton("Video rendern")
+        self.b_video.setToolTip("Nur die Kamerafahrt(en) – je Anordnung ein Video (Baugruppe: zusammen- und "
+                                "auseinandergebaut).\nWirkt auf „Schnell ansehen“, sonst auf den nächsten Auftrag.")
+        self.b_video.clicked.connect(lambda: self._render_kind("video"))
+        self.b_pause = QPushButton("Pause")
+        self.b_pause.clicked.connect(win._toggle_pause)
         self.b_add = QPushButton("+ Datei …")
         self.b_add.setToolTip("STEP/3MF/STL-Dateien wählen – werden sofort gerendert, der Rest rückt nach hinten")
         self.b_add.clicked.connect(win._add_files)
@@ -227,7 +240,25 @@ class Dashboard(QWidget):
         self.b_stop.setToolTip("Den Auftrag, der gerade gerendert wird, sofort beenden und aus der Warteschlange "
                                "nehmen (Seite „Aufträge“: „Erneut“ holt ihn zurück; fertige Bilder bleiben)")
         self.b_stop.clicked.connect(self._stop_current)
-        for i, b in enumerate((self.b_now, self.b_pause, self.b_stop, self.b_add, self.b_folder)):
+        # Auflösung für neue Aufträge: 4K oder 1080p (1080p etwa 4x schneller)
+        self.res_group = QButtonGroup(self)
+        res_w = QWidget()
+        rl = QHBoxLayout(res_w)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(4)
+        cur = core.load_config().get("render", {}).get("res", "4k")
+        for key, txt in (("4k", "4K"), ("1080", "1080p")):
+            b = QPushButton(txt)
+            b.setObjectName("seg")
+            b.setCheckable(True)
+            b.setChecked(key == cur)
+            b.setProperty("res", key)
+            b.setToolTip("Auflösung für neue Aufträge (Fotos und Videos). 1080p rendert etwa viermal so schnell.")
+            self.res_group.addButton(b)
+            rl.addWidget(b)
+        self.res_group.buttonClicked.connect(self._res_changed)
+        for i, b in enumerate((self.b_now, self.b_photo, self.b_video, self.b_pause, self.b_stop,
+                               self.b_add, self.b_folder)):
             # nie schmaler als die Beschriftung
             b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             f = QFont(b.font())
@@ -235,10 +266,14 @@ class Dashboard(QWidget):
             texts = ["Pause", "Fortsetzen"] if b is self.b_pause else [b.text()]
             w = max(QFontMetrics(f).horizontalAdvance(t) for t in texts)
             b.setMinimumWidth(w + 2 * 16 + 18)           # Stylesheet-Innenabstand 16 px je Seite
-            if i < 3:
-                btns.addWidget(b, 0, 2 * i, 1, 2)        # oben: Jetzt rendern | Pause | Abbrechen
-            else:
-                btns.addWidget(b, 1, 3 * (i - 3), 1, 3)  # unten: + Datei | + Ordner
+        btns.addWidget(self.b_now, 0, 0, 1, 2)           # Auto | Foto | Video
+        btns.addWidget(self.b_photo, 0, 2, 1, 2)
+        btns.addWidget(self.b_video, 0, 4, 1, 2)
+        btns.addWidget(self.b_pause, 1, 0, 1, 2)         # Pause | Abbrechen | 4K/1080p
+        btns.addWidget(self.b_stop, 1, 2, 1, 2)
+        btns.addWidget(res_w, 1, 4, 1, 2)
+        btns.addWidget(self.b_add, 2, 0, 1, 3)           # + Datei | + Ordner
+        btns.addWidget(self.b_folder, 2, 3, 1, 3)
         left.addLayout(btns)
         lw = QWidget()
         lw.setLayout(left)
@@ -436,6 +471,51 @@ class Dashboard(QWidget):
         self.hero_img.load(str(fr[self._vp_i]), force=True)
 
     viewer = None
+
+    def _res_changed(self, b):
+        cfg = core.load_config()
+        cfg.setdefault("render", {})["res"] = b.property("res")
+        core.save_config(cfg)
+        self.win.cfg = cfg
+        core.log(f"Auflösung für neue Aufträge: {b.text()}")
+
+    def _render_kind(self, kind: str):
+        """Auto / Foto / Video: auf die Datei in „Schnell ansehen“, sonst auf den nächsten wartenden Auftrag."""
+        w = self.win
+        res = core.load_config().get("render", {}).get("res", "4k")
+        q = getattr(self, "quick", None)
+        if q is not None and q.job is not None:
+            if kind == "foto" and not q._saved(q.job):
+                q._save_view()                       # eingestellte Perspektive am Auftrag festhalten
+            st = json.loads(json.dumps(q.job.settings))
+            if kind == "foto":
+                st["what"] = "ansicht"
+            elif kind == "video":
+                st.update(what="video", video=True, video_layout="auto")
+            else:
+                st.update(what="alles", video=True, video_layout="auto", layouts="all")
+            st["res"] = res
+            new = w.store.add(q.job.source, st)
+            w.runner.prioritize([new])
+            core.log(f"{ {'alles': 'Auto', 'foto': 'Foto', 'video': 'Video'}[kind]} rendern: {new.name} ({res})")
+            w._refresh()
+            return
+        with w.store.lock:
+            nxt = next((j for j in w.store.jobs if j.state == "wartend"), None)
+        if nxt is None:
+            core.log("Nichts zu rendern: keine Datei in „Schnell ansehen“ und kein wartender Auftrag")
+            w._force()
+            return
+        with w.store.lock:
+            if kind == "foto":
+                nxt.settings["what"] = "bilder"
+            elif kind == "video":
+                nxt.settings.update(what="video", video=True, video_layout="auto")
+            else:
+                nxt.settings.update(what="alles", video=True, video_layout="auto")
+            nxt.settings.setdefault("res", res)
+        w.runner.prioritize([nxt])
+        w._refresh()
 
     def show_full(self, path: str):
         """Fertiges Bild in voller Auflösung (Zoom, Verschieben)."""

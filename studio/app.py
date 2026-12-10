@@ -146,11 +146,13 @@ class RenderSettings(QWidget):
         self.video = QCheckBox("Kamerafahrt (Video) zusätzlich zu den Bildern")
         f.addRow("", self.video)
         self.video_layout = QComboBox()
-        for k, label in (("stable", "sicher hingelegt (realistisch, nichts balanciert)"),
+        for k, label in (("auto", "automatisch: je Anordnung ein Video (Baugruppe zusammen- + auseinandergebaut)"),
+                         ("stable", "sicher hingelegt (realistisch, nichts balanciert)"),
                          ("upright", "wie gedruckt (auch wenn es so nicht stehen bliebe)"),
                          ("lying", "auf der Seite liegend"), ("flipped", "kopfüber")):
             self.video_layout.addItem(label, k)
-        self.video_layout.setToolTip("Baugruppen werden im Video immer zusammengebaut gezeigt.")
+        self.video_layout.setToolTip("Automatisch: Einzelteil sicher hingelegt; Baugruppe zwei Videos – "
+                                     "zusammengebaut und auseinandergebaut.")
         f.addRow("Lage im Video", self.video_layout)
         f.addRow(QLabel("<b>Slicen</b> (STEP/STL werden vorher mit Bambu Studio geslict, Teile automatisch hingelegt)"))
         f.addRow("Drucker", self.printer)
@@ -790,7 +792,10 @@ class MainWindow(QMainWindow):
         self.gallery.setIconSize(QPixmap(320, 180).size())
         self.gallery.setResizeMode(QListWidget.Adjust)
         self.gallery.setSpacing(8)
-        self.gallery.itemDoubleClicked.connect(lambda it: os.startfile(it.data(Qt.UserRole)))
+        # Klick: in voller Auflösung im eigenen Betrachter (Zoom, Verschieben); Videos mit dem Standardprogramm
+        self.gallery.itemClicked.connect(lambda it: self.dashboard.show_full(it.data(Qt.UserRole))
+                                         if str(it.data(Qt.UserRole)).lower().endswith('.png')
+                                         else os.startfile(it.data(Qt.UserRole)))
         from .thumbs import ThumbLoader
         self.thumbs = ThumbLoader()
         self.thumbs.ready.connect(self._thumb_ready)

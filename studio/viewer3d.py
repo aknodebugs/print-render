@@ -10,8 +10,8 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QMatrix4x4, QPainter, QPen, QSurfaceFormat
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QMatrix4x4, QPainter, QPen, QPolygonF, QSurfaceFormat
 from PySide6.QtOpenGL import QOpenGLBuffer, QOpenGLShader, QOpenGLShaderProgram, QOpenGLVertexArrayObject
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
@@ -102,6 +102,7 @@ class Viewer3D(QOpenGLWidget):
         self.setFormat(fmt)
         self.setMinimumSize(480, 320)
         self.setFocusPolicy(Qt.StrongFocus)
+        self.setMouseTracking(True)          # Ansichtswürfel: Fläche unter der Maus hervorheben
         self.verts = None            # (n,3) float32, Weltkoordinaten (m) in der Lage
         self.tri = None              # Vertexdaten für GL (pos+normal, flach)
         self.lens, self.margin, self.shift = 50.0, 1.4, 0.12
@@ -295,11 +296,95 @@ class Viewer3D(QOpenGLWidget):
         else:
             p.drawText(QPointF(r.left() + 10, r.bottom() - 10),
                        f"Kamera {self.az:+.0f}° / {self.el:.0f}° hoch  ·  Teil gedreht {self.yaw:.0f}°  ·  Abstand {self.zoom:.2f}×")
+            self._draw_cube(p)
         p.end()
+
+    # ------------------------------------------------------------------ Ansichtswürfel (wie in CAD)
+    CUBE_FACES = (  # Name, Normale (Welt), Ansicht (az, el) beim Klick
+        ("Vorne", (0, -1, 0), (0.0, 5.0)), ("Hinten", (0, 1, 0), (180.0, 5.0)),
+        ("Rechts", (1, 0, 0), (90.0, 5.0)), ("Links", (-1, 0, 0), (-90.0, 5.0)),
+        ("Oben", (0, 0, 1), (None, 85.0)), ("Unten", (0, 0, -1), (None, 2.0)))
+
+    def _cube_rect(self) -> QRectF:
+        s = 96
+        return QRectF(self.width() - s - 14, 14, s, s)
+
+    def _cube_axes(self):
+        d = np.array(view_direction(self.az, self.el))           # Teil -> Kamera
+        right = np.cross(-d, (0.0, 0.0, 1.0))
+        right /= np.linalg.norm(right)
+        up = np.cross(right, -d)
+        return d, right, up
+
+    def _draw_cube(self, p: QPainter):
+        R = self._cube_rect()
+        c, sc = R.center(), R.width() * 0.27
+        d, right, up = self._cube_axes()
+        proj = lambda v: QPointF(c.x() + sc * float(np.dot(v, right)), c.y() - sc * float(np.dot(v, up)))
+        self._cube_hits = []
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(20, 20, 26, 150))
+        p.drawEllipse(c, R.width() / 2, R.width() / 2)
+        faces = []
+        for name, n, view in self.CUBE_FACES:
+            n = np.array(n, float)
+            vis = float(np.dot(n, d))
+            if vis <= 0.02:
+                continue
+            a = np.array([1.0, 0, 0]) if abs(n[0]) < 0.5 else np.array([0, 1.0, 0])
+            b = np.cross(n, a)
+            corners = [n + sa * a + sb * b for sa, sb in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+            faces.append((vis, name, QPolygonF([proj(v) for v in corners]), proj(n), view))
+        f = QFont(self.font())
+        f.setPointSizeF(7.5)
+        f.setBold(True)
+        p.setFont(f)
+        hover = getattr(self, "_cube_hover", None)
+        for vis, name, poly, mid, view in sorted(faces):
+            col = QColor(155, 115, 248) if name == hover else QColor(70, 72, 86)
+            col.setAlpha(235)
+            p.setBrush(col)
+            p.setPen(QPen(QColor(190, 190, 205, 200), 1))
+            p.drawPolygon(poly)
+            if vis > 0.35:
+                p.setPen(QColor(235, 235, 245))
+                p.drawText(QRectF(mid.x() - 30, mid.y() - 8, 60, 16), Qt.AlignCenter, name)
+            self._cube_hits.append((poly, name, view))
+
+    def _cube_face_at(self, pos):
+        for poly, name, view in reversed(getattr(self, "_cube_hits", [])):      # vorderste zuerst
+            if poly.containsPoint(pos, Qt.OddEvenFill):
+                return name, view
+        return None
+
+    def _animate_to(self, az: float | None, el: float):
+        """Weich in die gewählte Ansicht schwenken."""
+        a0, e0 = self.az, self.el
+        a1 = a0 if az is None else az
+        da = ((a1 - a0 + 180.0) % 360.0) - 180.0
+        steps = 12
+        self._anim_i = 0
+        if getattr(self, "_anim", None):
+            self._anim.stop()
+        self._anim = QTimer(self)
+
+        def step():
+            self._anim_i += 1
+            t = self._anim_i / steps
+            t = t * t * (3 - 2 * t)
+            self.set_params(az=a0 + da * t, el=e0 + (el - e0) * t)
+            if self._anim_i >= steps:
+                self._anim.stop()
+        self._anim.timeout.connect(step)
+        self._anim.start(16)
 
     # ------------------------------------------------------------------ Maus
     def mousePressEvent(self, e):
         mod = e.modifiers()
+        if e.button() == Qt.LeftButton and not self.message and self._cube_rect().contains(e.position()):
+            self._cube_press = e.position()            # Würfel: Klick = Ansicht, Ziehen = drehen
+        else:
+            self._cube_press = None
         if e.button() in (Qt.MiddleButton, Qt.RightButton) or (e.button() == Qt.LeftButton and mod & Qt.ControlModifier):
             kind = "pan"
         elif e.button() == Qt.LeftButton and mod & Qt.ShiftModifier:
@@ -310,6 +395,12 @@ class Viewer3D(QOpenGLWidget):
 
     def mouseMoveEvent(self, e):
         if not self._drag:
+            hit = self._cube_face_at(e.position()) if not self.message else None
+            name = hit[0] if hit else None
+            if name != getattr(self, "_cube_hover", None):
+                self._cube_hover = name
+                self.setCursor(Qt.PointingHandCursor if name else Qt.ArrowCursor)
+                self.update()
             return
         kind, p0 = self._drag
         d = e.position() - p0
@@ -325,6 +416,12 @@ class Viewer3D(QOpenGLWidget):
 
     def mouseReleaseEvent(self, e):
         self._drag = None
+        p0 = getattr(self, "_cube_press", None)
+        self._cube_press = None
+        if p0 is not None and (e.position() - p0).manhattanLength() < 4:
+            hit = self._cube_face_at(e.position())
+            if hit:
+                self._animate_to(*hit[1])
 
     def wheelEvent(self, e):
         self.set_params(zoom=self.zoom * (0.92 if e.angleDelta().y() > 0 else 1 / 0.92))
