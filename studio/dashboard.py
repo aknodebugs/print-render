@@ -294,6 +294,9 @@ class Dashboard(QWidget):
         thumbs.setSpacing(8)
         self.thumbs = [ImageCard(90) for _ in range(3)]
         for t in self.thumbs:
+            t.clicked = (lambda t=t: self.show_full(t.path))
+            t.setCursor(Qt.PointingHandCursor)
+            t.setToolTip("Klicken: in voller Auflösung ansehen")
             thumbs.addWidget(t)
         v2.addLayout(thumbs)
         lower.addWidget(c1, 3)
@@ -432,6 +435,17 @@ class Dashboard(QWidget):
         self._vp_i = (self._vp_i + 1) % len(fr)
         self.hero_img.load(str(fr[self._vp_i]), force=True)
 
+    viewer = None
+
+    def show_full(self, path: str):
+        """Fertiges Bild in voller Auflösung (Zoom, Verschieben)."""
+        if not path:
+            return
+        from .image_view import ImageViewer
+        if self.viewer is None:
+            self.viewer = ImageViewer(self.win)
+        self.viewer.show_image(path)
+
     def open_big(self):
         v = getattr(self.win, "vprev", None)
         if v and v.get("done"):
@@ -451,6 +465,9 @@ class Dashboard(QWidget):
             lay.addWidget(self.big.img)
         lv = self._live(self.win.runner.job)
         li = core.live_image(core.LIVE_FILE, lv)
+        if not li and self.hero_img.path and Path(self.hero_img.path).suffix.lower() == ".png"                 and "live" not in Path(self.hero_img.path).name:
+            self.show_full(self.hero_img.path)           # fertiges Bild: volle Auflösung
+            return
         self.big.img.load(str(li) if li else self.hero_img.path, force=True)
         self.big.setWindowTitle("Vorschau")
         self.big.show()
