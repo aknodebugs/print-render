@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy,
+from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QMessageBox,
                                QVBoxLayout, QWidget)
 
 from . import core, theme
@@ -479,11 +479,40 @@ class Dashboard(QWidget):
     viewer = None
 
     def _res_changed(self, b):
+        """Auflösung gilt für neue und alle noch wartenden Aufträge. Läuft gerade einer in der
+        anderen Auflösung, entscheidet der Nutzer: neu starten (bisherige Bilder verfallen) oder
+        in der alten Auflösung fertig rendern."""
+        res = b.property("res")
         cfg = core.load_config()
-        cfg.setdefault("render", {})["res"] = b.property("res")
+        cfg.setdefault("render", {})["res"] = res
         core.save_config(cfg)
         self.win.cfg = cfg
-        core.log(f"Auflösung für neue Aufträge: {b.text()}")
+        r, store = self.win.runner, self.win.store
+        cur = r.job
+        n = 0
+        with store.lock:
+            for j in store.jobs:
+                if j is not cur and j.state in ("wartend", "pausiert") and j.settings.get("res") != res:
+                    j.settings["res"] = res
+                    n += 1
+        store.save()
+        core.log(f"Auflösung: {b.text()} – für neue und {n} wartende Aufträge")
+        if cur is not None and cur.settings.get("res", "4k") != res:
+            old = "1080p" if cur.settings.get("res") == "1080" else "4K"
+            box = QMessageBox(self)
+            box.setWindowTitle("Auflösung geändert")
+            box.setText(f"„{cur.name}“ wird gerade in {old} gerendert.\n\n"
+                        f"Jetzt neu in {b.text()} starten? Die bisher gerenderten {old}-Bilder dieses "
+                        f"Auftrags werden dann nicht weiterverwendet.\n\n"
+                        f"Oder diesen Auftrag noch in {old} fertig rendern – alle folgenden kommen in {b.text()}.")
+            again = box.addButton(f"Neu in {b.text()} rendern", QMessageBox.AcceptRole)
+            box.addButton(f"In {old} fertig rendern", QMessageBox.RejectRole)
+            box.exec()
+            if box.clickedButton() is again:
+                with store.lock:
+                    cur.settings["res"] = res
+                r.restart_current(f"neu in {b.text()}")
+        self.win._refresh()
 
     def _render_kind(self, kind: str):
         """Auto / Foto / Video: auf die Datei in „Schnell ansehen“, sonst auf den nächsten wartenden Auftrag."""

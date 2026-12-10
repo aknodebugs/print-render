@@ -234,6 +234,14 @@ class JobStore:
                 self.jobs.append(j)
         except Exception:
             pass
+        # Auflösungsschalter gilt für alle noch nicht begonnenen Aufträge (auch nach Neustart)
+        try:
+            res = load_config().get("render", {}).get("res", "4k")
+            for j in self.jobs:
+                if j.state == "wartend" and j.images == 0 and j.settings.get("res") != res:
+                    j.settings["res"] = res
+        except Exception:
+            pass
 
     def save(self):
         with self.lock:
@@ -703,6 +711,21 @@ class Runner(threading.Thread):
             cur.state, cur.message = "wartend", "unterbrochen – geht nach dem vorgezogenen Auftrag weiter"
             log(f"Unterbrochen für vorgezogenen Auftrag: {cur.name}")
             self._kill()
+        self.store.save()
+
+    def restart_current(self, message: str) -> None:
+        """Laufenden Auftrag beenden und sofort von vorn starten (z. B. in anderer Auflösung)."""
+        cur = self.job
+        if cur is None:
+            return
+        with self.store.lock:
+            cur.state, cur.message = "wartend", message
+            cur.images = cur.planned = cur.img_timed = 0
+            cur.img_secs = 0.0
+            self.store.jobs[:] = [cur] + [j for j in self.store.jobs if j is not cur]
+        self.user_paused, self.force_run = False, True
+        log(f"Neu gestartet: {cur.name} – {message}")
+        self._kill()
         self.store.save()
 
     def effective(self, cfg: dict) -> dict:

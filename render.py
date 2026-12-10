@@ -123,7 +123,7 @@ def _args():
                     help="mit --video: danach auch die Standbilder rendern (Studio: ein Auftrag = Bilder + Kamerafahrt)")
     ap.add_argument("--video-layout", default="stable",
                     help="Anordnung(en) im Video, Komma-Liste (Standard: stable = sicher hingelegt). "
-                         "auto = Einzelteil hingelegt, Baugruppe zusammengebaut + auseinandergebaut")
+                         "auto = Einzelteil hingelegt + umgedreht, Baugruppe zusammengebaut + auseinandergebaut")
     ap.add_argument("--explode-seed", type=int, default=5,
                     help="Anordnung 'auseinandergebaut' variieren (5 = Standard, andere Zahl = andere Verteilung)")
     ap.add_argument("--long-edge", type=int,
@@ -298,7 +298,8 @@ def _render_scene(a, name, root, stats, res) -> int:
             from printrender import video
             if a.video_layout.strip().lower() == "auto":
                 asm = [o for o in objs if o.get("pr_asm") is not None]
-                vlayouts = (["assembled"] + (["exploded"] if len(asm) >= 2 else [])) if asm else ["stable"]
+                # Einzelteil: hingelegt und umgedreht (zeigt die andere Seite), sofern es so stabil liegt
+                vlayouts = (["assembled"] + (["exploded"] if len(asm) >= 2 else [])) if asm else ["stable", "flipped"]
             else:
                 vlayouts = parse_layouts(a.video_layout)
             for layout, fmt in [(L, f) for L in vlayouts for f in formats]:

@@ -108,3 +108,16 @@ def stable_rest(pts: np.ndarray, normals: np.ndarray, com: np.ndarray | None = N
     if best_key is None and fb is not None:
         return fb
     return best
+
+
+def tip_angle(pts: np.ndarray, com: np.ndarray, tol: float = 0.0006) -> float:
+    """Kippwinkel (Grad) in der aktuellen Lage: um wie viel man das Teil neigen muss, bis der
+    Schwerpunkt über die Auflagekante wandert. Negativ = fällt sofort um (balanciert)."""
+    size = float(np.linalg.norm(pts.max(axis=0) - pts.min(axis=0)))
+    tol = max(tol, 0.005 * size)
+    zmin = pts[:, 2].min()
+    poly = _hull2d(pts[pts[:, 2] <= zmin + tol][:, :2])
+    mrg = _inside_margin(poly, com[:2])
+    if mrg <= 0:
+        return -90.0
+    return float(np.degrees(np.arctan2(mrg, max(float(com[2] - zmin), 1e-6))))

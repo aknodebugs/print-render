@@ -17,7 +17,7 @@ import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector
 
-from .rest import stable_rest
+from .rest import stable_rest, tip_angle
 
 SIM_SCALE = 10.0
 SIM_FRAMES = 160
@@ -357,8 +357,54 @@ def _assembled(parts: list[Part]):
         p.ob.hide_render = False
 
 
+MIN_TIP_DEG = 8.0          # so weit muss man ein liegendes Teil neigen können, bevor es umfällt
+
+
+def _current_com(p: Part) -> np.ndarray:
+    """Flächengewichteter Schwerpunkt in der aktuellen Weltlage (dünnwandig gedruckt: Masse ~ Fläche)."""
+    me = p.ob.data
+    n = len(me.polygons)
+    area = np.empty(n); cen = np.empty(n * 3)
+    me.polygons.foreach_get("area", area)
+    me.polygons.foreach_get("center", cen)
+    m = np.array(p.ob.matrix_world)
+    w = cen.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
+    return (w * area[:, None]).sum(axis=0) / max(area.sum(), 1e-12)
+
+
+def _current_hull(p: Part) -> np.ndarray:
+    m = np.array(p.ob.matrix_world @ p.base.inverted())
+    pts = p.hull + np.array(p.centre)
+    return pts @ m[:3, :3].T + m[:3, 3]
+
+
+def physically_stable(parts: list[Part], layout: str, log=print) -> bool:
+    """Liegt jedes Teil, das auf dem Tisch steht, so, dass es in Wirklichkeit auch so bliebe?
+    Teile, die an einem anderen lehnen oder darauf liegen (lean/stacked), stützt das andere Teil."""
+    printed = [p for p in parts if not p.hardware and not p.ob.hide_render]
+    check = printed[:1] if layout in ("lean", "stacked") else printed
+    for p in check:
+        pts = _current_hull(p)
+        if pts[:, 2].min() > 0.0015:
+            continue                                   # liegt auf einem anderen Teil
+        tip = tip_angle(pts, _current_com(p))
+        if tip < MIN_TIP_DEG:
+            log(f"  {layout}: {p.ob.name} würde so umfallen (Kippwinkel {tip:.0f}°) – Anordnung übersprungen")
+            return False
+    return True
+
+
 def apply(layout: str, parts: list[Part], log=print) -> bool:
-    """Anordnung herstellen. False, wenn sie für diese Teile nicht passt."""
+    """Anordnung herstellen. False, wenn sie für diese Teile nicht passt oder ein Teil so in
+    Wirklichkeit nicht liegen bliebe (z. B. hochkant gedruckt, nur mit Stützen stehend)."""
+    ok = _apply(layout, parts, log)
+    if ok and layout != "assembled" and not physically_stable(parts, layout, log):
+        reset(parts)
+        return False
+    return ok
+
+
+def _apply(layout: str, parts: list[Part], log=print) -> bool:
     reset(parts)
     is_asm = any(p.asm is not None for p in parts)
     if is_asm != (layout in ASSEMBLY_LAYOUTS):

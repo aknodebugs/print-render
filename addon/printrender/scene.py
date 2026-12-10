@@ -99,12 +99,24 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
     gain = mood.get("light_gain", 1.0)
     d = size * 1.6
     target = Vector((0, 0, centre.z))
+    # "desk": false – Effektlicht wirkt nicht auf die Tischplatte. Sonst spiegelt sich die kleine,
+    # helle Fläche im lackierten Tisch als Lichtfleck mitten auf der Platte, ohne dass eine Lampe
+    # im Bild ist (sieht aus, als läge eine Lichtquelle auf dem Tisch).
+    no_desk = None
+    desk_ob = next((o for o in rig.children if o.get("pr_desk")), None)
     for l in mood.get("lights", []):
         v = Vector(l["direction"]).normalized() * d * l.get("distance", 1.0)
         ob = bb._area_light(f"light_{l.get('name', 'l')}", target + v, target,
                             l["power"] * v.length ** 2 * gain, size * l.get("size", 1.0),
                             col(l.get("colour", "#FFFFFF")),
                             size * l["size_y"] if l.get("size_y") else None, l.get("spread"))
+        if l.get("desk") is False and desk_ob is not None:
+            if no_desk is None:
+                no_desk = bpy.data.collections.new("pr_not_desk")
+                no_desk.objects.link(desk_ob)
+                for co in no_desk.collection_objects:
+                    co.light_linking.link_state = "EXCLUDE"
+            ob.light_linking.receiver_collection = no_desk
         ob.parent = rig
     # Teillicht: wirkt NUR auf das gedruckte Teil (Lichtverknüpfung). Ein kleiner, heller Streifen setzt
     # an jeder Schicht eine feine Glanzlinie – so liest man im Foto die FDM-Struktur, ohne den Raum

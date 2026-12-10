@@ -21,7 +21,7 @@ from .scene import _corners, build_mood, clear_rig
 
 VIDEO_QUALITY = {
     "preview": {"long_edge": 960, "samples": 64, "noise": 0.05},
-    "final": {"long_edge": 3840, "samples": 256, "noise": 0.02},     # 4K; OptiX-Entrauschen
+    "final": {"long_edge": 3840, "samples": 512, "noise": 0.008},    # 4K; wenig Restrauschen gegen Flimmern
 }
 
 
@@ -40,6 +40,22 @@ def _fast_preview(sc) -> None:
         c.denoising_quality = "FAST"
     c.dicing_rate = 6.0              # Tisch-Relief grob unterteilen: in der Vorschau unsichtbar, spart Zeit
     sc.render.ffmpeg.ffmpeg_preset = "REALTIME"
+
+
+def _steady_video(sc) -> None:
+    """Gegen Flimmern: Jeder Frame wird einzeln entrauscht – was an Restrauschen bleibt, springt
+    von Bild zu Bild. Deshalb mehr Mindest-Samples, keine Kaustik (Glanzpunkte durch den Lack, die
+    je Frame woanders aufblitzen), stärker begrenzte Ausreisser und – wie bei einer echten Kamera mit
+    180°-Verschluss (1/60 s bei 30 fps) – Bewegungsunschärfe, die feine Schichtlinien beim Schwenk
+    glättet statt sie schimmern zu lassen."""
+    c = sc.cycles
+    c.adaptive_min_samples = max(c.adaptive_min_samples, 128)
+    c.caustics_reflective = c.caustics_refractive = False
+    c.sample_clamp_indirect = 6.0
+    c.blur_glossy = 0.6
+    c.use_animated_seed = False
+    sc.render.use_motion_blur = True
+    sc.render.motion_blur_shutter = 0.5
 
 
 def video_resolution(fmt: str, quality: str) -> tuple[int, int]:
@@ -94,6 +110,9 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     sc = bpy.context.scene
     parts = arr.prepare(objs)
     if not arr.apply(layout, parts, log=log):
+        if layout == "flipped":
+            log("Video: umgedreht liegt das Teil nicht stabil – kein zweites Video")
+            return None
         # Baugruppe: zusammengebaut (liegt stabil); sonst sicher hingelegt
         alt = next((L for L in ("assembled", "stable") if L != layout and arr.apply(L, parts, log=log)), None)
         if alt is None:
@@ -176,6 +195,8 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     bb.configure_cycles(samples or VIDEO_QUALITY[quality]["samples"], VIDEO_QUALITY[quality]["noise"])
     if quality == "preview":
         _fast_preview(sc)
+    else:
+        _steady_video(sc)
     sc.render.resolution_x, sc.render.resolution_y = res
     sc.render.resolution_percentage = 100
     sc.camera = cam

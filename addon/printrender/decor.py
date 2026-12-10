@@ -489,11 +489,46 @@ def monitor(parent, x, y, rot=0.0, width=0.62, screen=None, strength=2.0):
 
 
 def led_strip(parent, x, y, z, length, colour, strength=40.0, vertical=False, rot=0.0):
-    m = _emit("led", colour, strength)
-    size = (0.008, 0.008, length) if vertical else (length, 0.008, 0.008)
-    ob = _box("led_strip", size, (x, y, z + (length / 2 if vertical else 0)), parent, m, rot_z=rot)
-    ob.visible_shadow = False
-    return ob
+    """LED-Streifen wie verbaut: in einem schwarz eloxierten Alu-Profil mit Opal-Abdeckung.
+
+    Die eigentliche Lichtquelle liegt verdeckt im Profil und ist für Kamera und Spiegelungen
+    unsichtbar – sie beleuchtet nur Wand und Tisch. Sichtbar ist die milchige Abdeckung mit
+    weichem, nicht ausgebranntem Leuchten und ein Profil mit geschlossenen Endkappen; so gibt es
+    keine harte weisse Lichtkante und kein frei auf dem Tisch liegendes Lichtende."""
+    holder = bpy.data.objects.new("led", None)
+    bpy.context.scene.collection.objects.link(holder)
+    holder.parent = parent
+    # liegend: wie üblich montiert, Öffnung schräg zur Wand (indirektes Licht, Leuchtfläche
+    # von vorn kaum zu sehen); senkrecht: Profil-Längsachse (lokal X) nach oben
+    holder.location = (x, y - 0.004, z + 0.0075) if not vertical else (x, y, z + length / 2)
+    holder.rotation_euler = (0, -math.pi / 2, rot) if vertical else (-math.radians(55), 0, rot)
+    W, H, wall = 0.016, 0.009, 0.0012
+    alu = _mat("led_profile", (0.012, 0.012, 0.014), 0.38, Metallic=1.0)
+    # U-Profil: Boden, Rückwand, Vorderwand, Endkappen
+    _box("led_profile_floor", (length, W, wall), (0, 0, wall / 2), holder, alu)
+    for sy in (-1, 1):
+        _box("led_profile_side", (length, wall, H), (0, sy * (W - wall) / 2, H / 2), holder, alu)
+    for sx in (-1, 1):
+        _box("led_profile_cap", (0.003, W + 0.0006, H + 0.0004), (sx * (length / 2 + 0.0015), 0, H / 2),
+             holder, alu, bevel=0.0004)
+    # verdeckte Lichtquelle: volle Stärke, aber nicht direkt sichtbar
+    src = _box("led_strip", (length - 0.002, W - 2 * wall - 0.001, 0.0015), (0, 0, wall + 0.001), holder,
+               _emit("led", colour, strength))
+    src.visible_camera = False
+    src.visible_glossy = False
+    src.visible_shadow = False
+    # Opal-Abdeckung: leuchtet gestreut und gedämpft, lässt das Licht durch (wirft keinen Schatten)
+    dm = bpy.data.materials.new("led_diffuser")
+    dm.use_nodes = True
+    nt = dm.node_tree
+    b = nt.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (0.9, 0.9, 0.9, 1)
+    b.inputs["Roughness"].default_value = 0.35
+    b.inputs["Emission Color"].default_value = (*colour, 1)
+    b.inputs["Emission Strength"].default_value = strength * 0.07
+    dif = _box("led_diffuser", (length - 0.001, W - 2 * wall, 0.0012), (0, 0, H - 0.0012), holder, dm)
+    dif.visible_shadow = False
+    return src
 
 
 # ------------------------------------------------------------------ Gesamtszene
@@ -528,6 +563,7 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
     s = 3.0                                          # halbe Plattengrösse (m), auch für die Wand
     ob = displaced_plane("desk", s, rig, desk, pixel=cfg.get("dice_px", 2.0))
     ob.location = (0, 0, -mat_t)
+    ob["pr_desk"] = True
     # Schreibtischunterlage (Filz/Leder) unter dem Teil
     if mat_cfg:
         mw = max(0.8, radius * 5.0)

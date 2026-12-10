@@ -31,7 +31,7 @@
         "z": 0.004,
         "length": 2.0,
         "colour": "accent1",
-        "strength": 60
+        "strength": 390
       },
       {
         "type": "led",
@@ -42,7 +42,7 @@
         "z": 0.75,
         "length": 1.6,
         "colour": "accent2",
-        "strength": 40
+        "strength": 260
       }
     ]
   },
