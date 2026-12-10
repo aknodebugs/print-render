@@ -1,0 +1,299 @@
+"""3D-Vorschau für eigene Ansichten: Teil in einer physikalisch berechneten Lage auf dem Tisch,
+Kamera kreist wie in CAD. Der Bildausschnitt wird genau wie in Blender berechnet
+(scene.fit_camera + Objektivverschiebung), damit das Probebild dasselbe zeigt.
+
+Maus: links ziehen = Kamera kreisen, rechts ziehen (oder Umschalt + links) = Teil auf dem Tisch drehen,
+Rad = näher/weiter.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QMatrix4x4, QPainter, QPen, QSurfaceFormat
+from PySide6.QtOpenGL import QOpenGLBuffer, QOpenGLShader, QOpenGLShaderProgram, QOpenGLVertexArrayObject
+from PySide6.QtOpenGLWidgets import QOpenGLWidget
+
+GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT = 0x4000, 0x0100
+GL_DEPTH_TEST, GL_BLEND, GL_TRIANGLES, GL_FLOAT = 0x0B71, 0x0BE2, 0x0004, 0x1406
+GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA = 0x0302, 0x0303
+SENSOR = 36.0
+
+VS = """#version 330 core
+layout(location=0) in vec3 p; layout(location=1) in vec3 n;
+uniform mat4 mvp; uniform mat4 model;
+out vec3 wn; out vec3 wp;
+void main(){ vec4 w = model*vec4(p,1.0); wp = w.xyz; wn = mat3(model)*n; gl_Position = mvp*vec4(p,1.0); }"""
+FS_PART = """#version 330 core
+in vec3 wn; in vec3 wp; out vec4 o; uniform vec3 eye;
+void main(){
+  vec3 n = normalize(wn); vec3 v = normalize(eye-wp); if(dot(n,v)<0.0) n=-n;
+  vec3 key = normalize(vec3(-1.3,-0.3,1.2)); vec3 fill = normalize(vec3(1.3,-0.8,0.4));
+  float d = max(dot(n,key),0.0)*0.85 + max(dot(n,fill),0.0)*0.25 + 0.12;
+  float rim = pow(1.0-max(dot(n,v),0.0),3.0)*0.25;
+  vec3 c = vec3(0.20,0.20,0.22)*d + vec3(0.55,0.35,0.85)*rim;
+  o = vec4(pow(c, vec3(1.0/2.2)),1.0); }"""
+FS_FLOOR = """#version 330 core
+in vec3 wn; in vec3 wp; out vec4 o;
+uniform vec2 sc; uniform vec2 sr; uniform float yawc; uniform float yaws; uniform float grid;
+void main(){
+  vec2 q = wp.xy - sc; q = vec2(q.x*yawc + q.y*yaws, -q.x*yaws + q.y*yawc);
+  float e = length(q / max(sr, vec2(1e-4)));
+  float sh = 1.0 - 0.55*(1.0 - smoothstep(0.75, 1.35, e));
+  vec2 g = abs(fract(wp.xy/grid - 0.5) - 0.5) / fwidth(wp.xy/grid);
+  float line = 1.0 - min(min(g.x,g.y),1.0);
+  float fade = exp(-length(wp.xy - sc) / (grid*12.0));
+  vec3 c = vec3(0.075,0.075,0.085) + vec3(0.06)*line*fade;
+  o = vec4(pow(c*sh, vec3(1.0/2.2)), 1.0); }"""
+
+
+def view_direction(az_deg: float, el_deg: float) -> np.ndarray:
+    az, el = math.radians(az_deg), math.radians(el_deg)
+    return np.array([math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)])
+
+
+def fit_camera(lo, hi, direction, lens_mm, aspect, margin):
+    """Wie scene.fit_camera: (Kameraposition, Ziel, right, up, fwd)."""
+    target = (lo + hi) / 2
+    fwd = -direction / np.linalg.norm(direction)
+    up_ref = np.array([0, 0, 1.0]) if abs(fwd[2]) < 0.99 else np.array([0, 1.0, 0])
+    right = np.cross(fwd, up_ref)
+    right /= np.linalg.norm(right)
+    up = np.cross(right, fwd)
+    tan_w = SENSOR / 2 / lens_mm if aspect >= 1 else SENSOR / 2 / lens_mm * aspect
+    tan_h = tan_w / aspect
+    dist = 0.0
+    for x in (lo[0], hi[0]):
+        for y in (lo[1], hi[1]):
+            for z in (lo[2], hi[2]):
+                rel = np.array([x, y, z]) - target
+                a, b, c = rel @ right, rel @ up, rel @ -fwd
+                dist = max(dist, c + abs(a) * margin / tan_w, c + abs(b) * margin / tan_h)
+    return target - fwd * dist, target, right, up, fwd, tan_w, tan_h, dist
+
+
+def _u(prog, name: str, *vals):
+    """Uniform setzen (über die Position: PySide6 kennt für Namen keine einzelnen Floats)."""
+    loc = prog.uniformLocation(name)
+    if loc >= 0:
+        prog.setUniformValue(loc, *vals)
+
+
+def _qm(m: np.ndarray) -> QMatrix4x4:
+    return QMatrix4x4(*[float(v) for v in m.reshape(-1)])
+
+
+class Viewer3D(QOpenGLWidget):
+    changed = Signal()
+
+    def __init__(self, parent=None):
+        fmt = QSurfaceFormat()
+        fmt.setVersion(3, 3)
+        fmt.setProfile(QSurfaceFormat.CoreProfile)
+        fmt.setDepthBufferSize(24)
+        fmt.setSamples(4)
+        super().__init__(parent)
+        self.setFormat(fmt)
+        self.setMinimumSize(480, 320)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.verts = None            # (n,3) float32, Weltkoordinaten (m) in der Lage
+        self.tri = None              # Vertexdaten für GL (pos+normal, flach)
+        self.lens, self.margin, self.shift = 50.0, 1.4, 0.12
+        self.fmt = "16:9"
+        self.az, self.el, self.yaw, self.zoom = -35.0, 20.0, 0.0, 1.0
+        self._upload = False
+        self._drag = None
+        self.message = "Kein Modell geladen"
+
+    # ------------------------------------------------------------------ Daten
+    def set_mesh(self, verts: np.ndarray, faces: np.ndarray):
+        v = verts.astype(np.float32)
+        tri = v[faces]                                    # (m,3,3)
+        n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+        nn = np.repeat(n[:, None, :], 3, axis=1)
+        self.tri = np.concatenate([tri, nn], axis=2).reshape(-1, 6).astype(np.float32)
+        self.verts = v
+        lo, hi = v.min(axis=0), v.max(axis=0)
+        self.centre = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0.0], np.float32)
+        self.message = ""
+        self._upload = True
+        self._bbox_cache = None
+        self.update()
+
+    def set_params(self, **kw):
+        for k, v in kw.items():
+            setattr(self, k, v)
+        self.el = min(85.0, max(2.0, self.el))
+        self.zoom = min(3.0, max(0.6, self.zoom))
+        self.az = ((self.az + 180.0) % 360.0) - 180.0
+        self.yaw %= 360.0
+        self.update()
+        self.changed.emit()
+
+    def yaw_matrix(self) -> np.ndarray:
+        c, s = math.cos(math.radians(self.yaw)), math.sin(math.radians(self.yaw))
+        m = np.eye(4)
+        m[:2, :2] = [[c, -s], [s, c]]
+        t = self.centre.astype(np.float64)
+        m[:3, 3] = t - m[:3, :3] @ t
+        return m
+
+    def _bbox(self):
+        key = round(self.yaw, 3)
+        if getattr(self, "_bbox_cache", None) and self._bbox_cache[0] == key:
+            return self._bbox_cache[1]
+        m = self.yaw_matrix()
+        w = self.verts.astype(np.float64) @ m[:3, :3].T + m[:3, 3]
+        res = (w.min(axis=0), w.max(axis=0))
+        self._bbox_cache = (key, res)
+        return res
+
+    # ------------------------------------------------------------------ GL
+    def initializeGL(self):
+        self.gl = self.context().functions()
+        self.prog = self._program(FS_PART)
+        self.floor_prog = self._program(FS_FLOOR)
+        self.vao = QOpenGLVertexArrayObject()
+        self.vao.create()
+        self.vbo = QOpenGLBuffer(QOpenGLBuffer.VertexBuffer)
+        self.vbo.create()
+        self.fvao = QOpenGLVertexArrayObject()
+        self.fvao.create()
+        self.fvbo = QOpenGLBuffer(QOpenGLBuffer.VertexBuffer)
+        self.fvbo.create()
+        self.n_tri = 0
+
+    def _program(self, fs):
+        p = QOpenGLShaderProgram(self)
+        p.addShaderFromSourceCode(QOpenGLShader.Vertex, VS)
+        p.addShaderFromSourceCode(QOpenGLShader.Fragment, fs)
+        p.link()
+        return p
+
+    def _fill(self, vao, vbo, prog, data: np.ndarray):
+        vao.bind()
+        vbo.bind()
+        b = data.tobytes()
+        vbo.allocate(b, len(b))
+        prog.bind()
+        prog.enableAttributeArray(0)
+        prog.setAttributeBuffer(0, GL_FLOAT, 0, 3, 24)
+        prog.enableAttributeArray(1)
+        prog.setAttributeBuffer(1, GL_FLOAT, 12, 3, 24)
+        vao.release()
+
+    def frame_rect(self) -> QRectF:
+        w, h = self.width(), self.height()
+        a = 16 / 9 if self.fmt == "16:9" else 9 / 16
+        fw = min(w * 0.94, h * 0.94 * a)
+        fh = fw / a
+        return QRectF((w - fw) / 2, (h - fh) / 2, fw, fh)
+
+    def camera(self):
+        lo, hi = self._bbox()
+        aspect = 16 / 9 if self.fmt == "16:9" else 9 / 16
+        return fit_camera(lo, hi, view_direction(self.az, self.el), self.lens, aspect, self.margin * self.zoom)
+
+    def paintGL(self):
+        gl = self.gl
+        gl.glEnable(GL_DEPTH_TEST)
+        gl.glClearColor(0.05, 0.05, 0.06, 1.0)
+        gl.glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        if self.verts is None:
+            self._overlay()
+            return
+        if self._upload:
+            self._fill(self.vao, self.vbo, self.prog, self.tri)
+            self.n_tri = len(self.tri)
+            self._upload = False
+        eye, target, right, up, fwd, tan_w, tan_h, dist = self.camera()
+        # Ansicht (lookAt)
+        V = np.eye(4)
+        V[0, :3], V[1, :3], V[2, :3] = right, up, -fwd
+        V[:3, 3] = -V[:3, :3] @ eye
+        # Projektion: Rahmen im Widget, Objektivverschiebung wie Blender (shift_y)
+        r = self.frame_rect()
+        W, H = max(self.width(), 1), max(self.height(), 1)
+        sx, sy = r.width() / (W * tan_w), r.height() / (H * tan_h)
+        shift_ndc = 2 * self.shift * r.height() / H
+        n_, f_ = dist * 0.02, dist * 60
+        P = np.array([[sx, 0, 0, 0], [0, sy, shift_ndc, 0],
+                      [0, 0, -(f_ + n_) / (f_ - n_), -2 * f_ * n_ / (f_ - n_)], [0, 0, -1, 0]])
+        M = self.yaw_matrix()
+        dpr = self.devicePixelRatioF()
+        gl.glViewport(0, 0, int(W * dpr), int(H * dpr))
+        # Tisch
+        lo, hi = self._bbox()
+        size = float(np.linalg.norm(hi - lo))
+        s = size * 30
+        c = self.centre
+        quad = np.array([[c[0] - s, c[1] - s, 0], [c[0] + s, c[1] - s, 0], [c[0] + s, c[1] + s, 0],
+                         [c[0] - s, c[1] - s, 0], [c[0] + s, c[1] + s, 0], [c[0] - s, c[1] + s, 0]], np.float32)
+        fq = np.concatenate([quad, np.tile([[0, 0, 1]], (6, 1))], 1).astype(np.float32)
+        self._fill(self.fvao, self.fvbo, self.floor_prog, fq)
+        fp = self.floor_prog
+        fp.bind()
+        _u(fp, "mvp", _qm(P @ V))
+        _u(fp, "model", _qm(np.eye(4)))
+        ext = (hi - lo) / 2
+        _u(fp, "sc", float((lo[0] + hi[0]) / 2), float((lo[1] + hi[1]) / 2))
+        _u(fp, "sr", float(ext[0] * 1.1 + 1e-4), float(ext[1] * 1.1 + 1e-4))
+        _u(fp, "yawc", 1.0)
+        _u(fp, "yaws", 0.0)
+        _u(fp, "grid", 0.01)
+        self.fvao.bind()
+        gl.glDrawArrays(GL_TRIANGLES, 0, 6)
+        self.fvao.release()
+        # Teil
+        self.prog.bind()
+        _u(self.prog, "mvp", _qm(P @ V @ M))
+        _u(self.prog, "model", _qm(M))
+        _u(self.prog, "eye", float(eye[0]), float(eye[1]), float(eye[2]))
+        self.vao.bind()
+        gl.glDrawArrays(GL_TRIANGLES, 0, self.n_tri)
+        self.vao.release()
+        self._overlay()
+
+    def _overlay(self):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = self.frame_rect()
+        dim = QColor(0, 0, 0, 150)
+        W, H = self.width(), self.height()
+        p.fillRect(QRectF(0, 0, W, r.top()), dim)
+        p.fillRect(QRectF(0, r.bottom(), W, H - r.bottom()), dim)
+        p.fillRect(QRectF(0, r.top(), r.left(), r.height()), dim)
+        p.fillRect(QRectF(r.right(), r.top(), W - r.right(), r.height()), dim)
+        p.setPen(QPen(QColor(155, 115, 248, 200), 1.5))
+        p.drawRect(r)
+        p.setPen(QColor(200, 200, 210))
+        if self.message:
+            p.drawText(r, Qt.AlignCenter, self.message)
+        else:
+            p.drawText(QPointF(r.left() + 10, r.bottom() - 10),
+                       f"Kamera {self.az:+.0f}° / {self.el:.0f}° hoch  ·  Teil gedreht {self.yaw:.0f}°  ·  Abstand {self.zoom:.2f}×")
+        p.end()
+
+    # ------------------------------------------------------------------ Maus
+    def mousePressEvent(self, e):
+        part = e.button() == Qt.RightButton or (e.button() == Qt.LeftButton and e.modifiers() & Qt.ShiftModifier)
+        self._drag = ("yaw" if part else "orbit", e.position())
+
+    def mouseMoveEvent(self, e):
+        if not self._drag:
+            return
+        kind, p0 = self._drag
+        d = e.position() - p0
+        self._drag = (kind, e.position())
+        if kind == "orbit":
+            self.set_params(az=self.az - d.x() * 0.4, el=self.el + d.y() * 0.3)
+        else:
+            self.set_params(yaw=self.yaw + d.x() * 0.5)
+
+    def mouseReleaseEvent(self, e):
+        self._drag = None
+
+    def wheelEvent(self, e):
+        self.set_params(zoom=self.zoom * (0.92 if e.angleDelta().y() > 0 else 1 / 0.92))

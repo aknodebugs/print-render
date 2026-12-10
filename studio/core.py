@@ -503,6 +503,8 @@ def render_command(cfg: dict, job: Job, source: str | None = None) -> list[str]:
         cmd += ["--infill", str(s["infill"])]
     for kv in (s.get("extra") or "").split():
         cmd += ["--set", kv]
+    if s.get("custom_views"):
+        cmd += ["--custom-views", json.dumps(s["custom_views"], separators=(",", ":"))]
     return cmd
 
 

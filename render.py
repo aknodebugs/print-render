@@ -80,6 +80,13 @@ def _args():
     ap.add_argument("--skip-existing", action="store_true", help="vorhandene Bilder nicht neu rendern (Fortsetzen)")
     ap.add_argument("--save-blend", action="store_true", help=".blend mit speichern")
     ap.add_argument("--no-render", action="store_true", help="nur Geometrie bauen")
+    ap.add_argument("--custom-views", default="",
+                    help="eigene Ansichten (JSON-Datei oder -Text), z. B. aus dem Studio: "
+                         '[{"name":"eigene_1","layout":"upright","yaw":30,"azimuth":-35,"elevation":20,"zoom":1}]')
+    ap.add_argument("--image-dir", default="", help="Bilder hierhin statt in den Ausgabeordner (Probebild)")
+    ap.add_argument("--only-custom", action="store_true", help="nur die eigenen Ansichten rendern (kein Video)")
+    ap.add_argument("--export-poses", default="", metavar="ORDNER",
+                    help="statt zu rendern: alle Lagen als vereinfachte Netze für die Studio-Vorschau speichern")
     ap.add_argument("--samples", type=int, help="Samples (sonst je nach --quality)")
     ap.add_argument("--material", help="Preset erzwingen, z. B. pla_cf, petg_hf (sonst automatisch)")
     ap.add_argument("--colour", "--color", dest="colour", help="Farbe erzwingen, z. B. '#1A1A1A'")
@@ -232,13 +239,22 @@ def _render_scene(a, name, root, stats, res) -> int:
 
     tag = a.material or (_slug(a.filament) if a.filament else "")
     out = Path(a.output) / name / (a.mood + (f"-{tag}" if tag else ""))
+    if getattr(a, "image_dir", ""):
+        out = Path(a.image_dir)
     objs = [o for o in bpy.data.objects if o.parent == root]
     lo, hi = bb.world_bbox(objs)
     print(f"Teilgrösse: {(hi.x - lo.x) * 1000:.1f} x {(hi.y - lo.y) * 1000:.1f} x {(hi.z - lo.z) * 1000:.1f} mm")
 
-    if not a.no_render:
-        from printrender import scene
+    if a.export_poses:
+        from printrender import custom
         mood = apply_overrides(load_mood(a.mood), a.exposure, a.light, a.accent, a.fstop)
+        custom.export_poses(objs, parse_layouts(a.layouts), Path(a.export_poses), mood)
+        return 0
+
+    if not a.no_render:
+        from printrender import custom, scene
+        mood = apply_overrides(load_mood(a.mood), a.exposure, a.light, a.accent, a.fstop)
+        cviews = custom.load(a.custom_views) if a.custom_views else []
         layouts = parse_layouts(a.layouts)
         views = parse_views(a.views)
         formats = parse_formats(a.format)
@@ -247,7 +263,9 @@ def _render_scene(a, name, root, stats, res) -> int:
         print(f"Mood '{mood['label']}', {len(layouts)} Anordnung(en) × {len(views)} Ansicht(en) × {len(formats)} Format(e), "
               f"Qualität {a.quality} ({dev}) -> {out}")
         t2 = time.perf_counter()
-        if a.video:
+        if a.only_custom:
+            layouts, views = [], []
+        if a.video and not a.only_custom:
             from printrender import video
             layout = parse_layouts(a.video_layout)[0]
             for fmt in formats:
@@ -266,7 +284,7 @@ def _render_scene(a, name, root, stats, res) -> int:
         files = scene.render_views(objs, mood, layouts, views, formats, a.quality, out,
                                    seam_mm=bb.seam_point_mm(res.paths) if stats["offset_mm"] is not None else None,
                                    offset_mm=stats["offset_mm"], samples=a.samples,
-                                   skip_existing=a.skip_existing)
+                                   skip_existing=a.skip_existing, custom=cviews)
         print(f"{len(files)} Bild(er) in {time.perf_counter() - t2:.1f} s")
 
     if a.save_blend:

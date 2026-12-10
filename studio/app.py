@@ -180,6 +180,8 @@ class MainWindow(QMainWindow):
         self.dashboard = Dashboard(self)
         pages = [("Übersicht", "Status und letzte Bilder", self.dashboard),
                  ("Aufträge", "Warteschlange und Dateien", self._jobs_tab()),
+                 ("Eigene Ansicht", "Lage und Kamera wie in CAD wählen – das Teil liegt immer physikalisch "
+                  "richtig auf dem Tisch", self._custom_tab()),
                  ("Render-Einstellungen", "Qualität, Looks, Formate", self._settings_tab()),
                  ("Automatik && Leistung", "Wann gerendert wird, Autostart, Updates", self._auto_tab()),
                  ("Galerie", "Fertige Bilder", self._gallery_tab()),
@@ -264,6 +266,12 @@ class MainWindow(QMainWindow):
             b.setChecked(k == i)
         if self.page_titles[i] == "Galerie":
             self._fill_gallery()
+        if self.page_titles[i] == "Eigene Ansicht":
+            sel = self._selected() if hasattr(self, "table") else []
+            if sel:
+                self.custom_page.select_job(sel[0])
+            else:
+                self.custom_page.refresh_jobs()
 
     # ------------------------------------------------------------------ Aufträge
     def _jobs_tab(self):
@@ -295,6 +303,11 @@ class MainWindow(QMainWindow):
                 self.pause_btn = b
         v.addLayout(h)
         return w
+
+    def _custom_tab(self):
+        from .custom_page import CustomViewPage
+        self.custom_page = CustomViewPage(self)
+        return self.custom_page
 
     def _selected(self) -> list[core.Job]:
         rows = sorted({i.row() for i in self.table.selectedIndexes()})

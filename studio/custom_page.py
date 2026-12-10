@@ -1,0 +1,284 @@
+"""Seite „Eigene Ansicht“: Teil in einer physikalisch berechneten Lage wie in CAD betrachten,
+Kamera und Drehung auf dem Tisch wählen, Probebild in Cycles rendern, Ansicht am Auftrag speichern."""
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+import numpy as np
+from PySide6.QtCore import QProcess, Qt
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton,
+                               QVBoxLayout, QWidget)
+
+from . import core
+from .viewer3d import Viewer3D
+
+POSE_DIR = core.DATA / "lagen"
+PROBE_DIR = core.DATA / "probebild"
+
+
+def _key(job: core.Job) -> str:
+    return hashlib.md5((job.content or job.source).encode("utf-8")).hexdigest()[:12]
+
+
+class CustomViewPage(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.proc: QProcess | None = None
+        self.meta: dict | None = None
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        left = QVBoxLayout()
+        self.view = Viewer3D()
+        self.view.message = "Auftrag wählen und „Lagen berechnen“ klicken"
+        left.addWidget(self.view, 3)
+        hint = QLabel("Linke Maustaste ziehen: Kamera kreisen  ·  rechte Maustaste (oder Umschalt + links): "
+                      "Teil auf dem Tisch drehen  ·  Mausrad: näher / weiter. Das Teil liegt immer so, wie es "
+                      "die Physik berechnet hat – es kann nicht schweben oder im Tisch stecken.")
+        hint.setWordWrap(True)
+        hint.setObjectName("pagesub")
+        left.addWidget(hint)
+        self.probe = QLabel("Noch kein Probebild")
+        self.probe.setAlignment(Qt.AlignCenter)
+        self.probe.setMinimumHeight(160)
+        self.probe.setStyleSheet("background:#111;border-radius:8px;color:#888")
+        left.addWidget(self.probe, 2)
+        root.addLayout(left, 1)
+
+        side = QVBoxLayout()
+        side.setSpacing(8)
+        side.addWidget(QLabel("Auftrag"))
+        self.job_box = QComboBox()
+        self.job_box.currentIndexChanged.connect(self._job_changed)
+        side.addWidget(self.job_box)
+        self.b_poses = QPushButton("Lagen berechnen")
+        self.b_poses.clicked.connect(self._export)
+        side.addWidget(self.b_poses)
+        side.addWidget(QLabel("Lage auf dem Tisch"))
+        self.layout_box = QComboBox()
+        self.layout_box.currentIndexChanged.connect(self._layout_changed)
+        side.addWidget(self.layout_box)
+        side.addWidget(QLabel("Bildformat"))
+        self.fmt_box = QComboBox()
+        self.fmt_box.addItems(["16:9", "9:16"])
+        self.fmt_box.currentTextChanged.connect(lambda t: self.view.set_params(fmt=t))
+        side.addWidget(self.fmt_box)
+        b_reset = QPushButton("Ansicht zurücksetzen")
+        b_reset.clicked.connect(lambda: self.view.set_params(az=-35.0, el=20.0, yaw=0.0, zoom=1.0))
+        side.addWidget(b_reset)
+        self.b_probe = QPushButton("Probebild rendern")
+        self.b_probe.setObjectName("primary")
+        self.b_probe.clicked.connect(self._probe)
+        side.addWidget(self.b_probe)
+        self.b_save = QPushButton("Ansicht am Auftrag speichern")
+        self.b_save.clicked.connect(self._save)
+        side.addWidget(self.b_save)
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        side.addWidget(self.status)
+        side.addSpacing(10)
+        side.addWidget(QLabel("Gespeicherte Ansichten (werden mitgerendert)"))
+        self.saved = QListWidget()
+        self.saved.itemDoubleClicked.connect(self._load_saved)
+        side.addWidget(self.saved, 1)
+        b_del = QPushButton("Ansicht entfernen")
+        b_del.clicked.connect(self._delete_saved)
+        side.addWidget(b_del)
+        holder = QWidget()
+        holder.setLayout(side)
+        holder.setFixedWidth(300)
+        root.addWidget(holder)
+        self._busy(False)
+
+    # ------------------------------------------------------------------ Aufträge
+    def refresh_jobs(self):
+        cur = self.job()
+        with self.win.store.lock:
+            jobs = list(self.win.store.jobs)
+        self.job_box.blockSignals(True)
+        self.job_box.clear()
+        for j in reversed(jobs):
+            self.job_box.addItem(j.name, j.id)
+        if cur:
+            i = self.job_box.findData(cur.id)
+            if i >= 0:
+                self.job_box.setCurrentIndex(i)
+        self.job_box.blockSignals(False)
+        if self.job() is not cur:
+            self._job_changed()
+
+    def job(self) -> core.Job | None:
+        jid = self.job_box.currentData()
+        with self.win.store.lock:
+            return next((j for j in self.win.store.jobs if j.id == jid), None)
+
+    def select_job(self, job: core.Job):
+        self.refresh_jobs()
+        i = self.job_box.findData(job.id)
+        if i >= 0:
+            self.job_box.setCurrentIndex(i)
+
+    def _job_changed(self, *_):
+        self.meta = None
+        self.layout_box.clear()
+        self._fill_saved()
+        j = self.job()
+        if not j:
+            return
+        d = POSE_DIR / _key(j)
+        if (d / "poses.json").is_file():
+            self._load_poses(d)
+        else:
+            self.view.verts = None
+            self.view.message = "„Lagen berechnen“ klicken (dauert je nach Teil 10 s bis einige Minuten)"
+            self.view.update()
+
+    # ------------------------------------------------------------------ Lagen
+    def _run(self, args: list[str], done):
+        self.proc = QProcess(self)
+        self.proc.setProgram(args[0])
+        self.proc.setArguments(args[1:])
+        self.proc.setWorkingDirectory(str(core.ROOT))
+        self.proc.setProcessChannelMode(QProcess.MergedChannels)
+        self.proc.readyReadStandardOutput.connect(self._read)
+        self.proc.finished.connect(lambda code, _s: (self._busy(False), done(code)))
+        self._busy(True)
+        self.proc.start()
+
+    def _read(self):
+        txt = bytes(self.proc.readAllStandardOutput()).decode("utf-8", "replace")
+        for line in txt.splitlines():
+            if line.startswith("Schritt:"):
+                t, _, p = line[8:].partition("|")
+                self.status.setText(t.strip() + (f"  ({float(p):.0f} %)" if p.strip() else ""))
+
+    def _busy(self, on: bool):
+        for b in (self.b_poses, self.b_probe, self.b_save):
+            b.setEnabled(not on)
+        if on:
+            self.status.setText("Blender startet …")
+
+    def _cmd(self, job: core.Job, **settings) -> list[str]:
+        j = core.Job(job.source, dict(job.settings, **settings))
+        cfg = self.win.runner.effective(self.win.cfg)
+        cmd = core.render_command(cfg, j, self.win.runner.resolve_source(job, cfg) or job.source)
+        cmd.remove("--skip-existing")
+        return cmd
+
+    def _export(self):
+        j = self.job()
+        if not j:
+            return
+        d = POSE_DIR / _key(j)
+        shutil.rmtree(d, ignore_errors=True)
+        cmd = self._cmd(j, layouts="all", video=False, custom_views=[]) + ["--export-poses", str(d)]
+        self._run(cmd, lambda code: self._load_poses(d) if code == 0 else
+                  self.status.setText("Lagen konnten nicht berechnet werden (Details im Protokoll)."))
+        core.log(f"Eigene Ansicht: Lagen berechnen für {j.name}")
+
+    def _load_poses(self, d: Path):
+        try:
+            self.meta = json.loads((d / "poses.json").read_text(encoding="utf-8"))
+        except Exception:
+            self.status.setText("Lagen fehlen – bitte neu berechnen.")
+            return
+        self.pose_dir = d
+        self.view.set_params(lens=self.meta["lens_mm"], margin=self.meta["frame_margin"],
+                             shift=self.meta["frame_shift"])
+        self.layout_box.blockSignals(True)
+        self.layout_box.clear()
+        for L in self.meta["layouts"]:
+            self.layout_box.addItem(L["label"], L["key"])
+        self.layout_box.blockSignals(False)
+        self.status.setText(f"{len(self.meta['layouts'])} Lagen verfügbar.")
+        self._layout_changed()
+
+    def _layout_changed(self, *_):
+        key = self.layout_box.currentData()
+        if not key or not self.meta:
+            return
+        z = np.load(self.pose_dir / f"{key}.npz")
+        self.view.set_mesh(z["verts"], z["faces"])
+
+    # ------------------------------------------------------------------ Ansicht
+    def current(self, name: str) -> dict:
+        v = self.view
+        return {"name": name, "layout": self.layout_box.currentData(), "yaw": round(v.yaw, 1),
+                "azimuth": round(v.az, 1), "elevation": round(v.el, 1), "zoom": round(v.zoom, 3)}
+
+    def _probe(self):
+        j = self.job()
+        if not j or not self.layout_box.currentData():
+            self.status.setText("Erst Auftrag wählen und Lagen berechnen.")
+            return
+        d = PROBE_DIR
+        shutil.rmtree(d, ignore_errors=True)
+        cv = self.current("probe")
+        cmd = self._cmd(j, custom_views=[cv], quality="preview", format=self.fmt_box.currentText(), video=False)
+        cmd += ["--only-custom", "--image-dir", str(d), "--samples", "128"]
+        self._run(cmd, lambda code: self._show_probe(d / f"{cv['layout']}_probe"
+                                                     f"{'' if self.fmt_box.currentText() == '16:9' else '_9x16'}.png",
+                                                     code))
+
+    def _show_probe(self, f: Path, code: int):
+        if code != 0 or not f.is_file():
+            self.status.setText("Probebild fehlgeschlagen (Details im Protokoll).")
+            return
+        pm = QPixmap(str(f))
+        self.probe.setPixmap(pm.scaled(self.probe.width(), self.probe.height(), Qt.KeepAspectRatio,
+                                       Qt.SmoothTransformation))
+        self.status.setText("Probebild fertig – so sieht die Ansicht im echten Render aus.")
+
+    def _views(self, j) -> list[dict]:
+        return list(j.settings.get("custom_views") or [])
+
+    def _save(self):
+        j = self.job()
+        if not j or not self.layout_box.currentData():
+            return
+        views = self._views(j)
+        used = {v["name"] for v in views}
+        n = 1
+        while f"eigene_{n}" in used:
+            n += 1
+        views.append(self.current(f"eigene_{n}"))
+        with self.win.store.lock:
+            j.settings["custom_views"] = views
+            if j.state in ("fertig", "fehler", "abgebrochen"):
+                j.state = "wartend"            # vorhandene Bilder werden übersprungen, nur die neue Ansicht kommt dazu
+                j.message = "eigene Ansicht hinzugefügt"
+            self.win.store.save()
+        self._fill_saved()
+        self.status.setText(f"Gespeichert als „eigene_{n}“ – wird beim nächsten Durchlauf dieses Auftrags gerendert.")
+
+    def _fill_saved(self):
+        self.saved.clear()
+        j = self.job()
+        if not j:
+            return
+        for v in self._views(j):
+            it = QListWidgetItem(f"{v['name']}  ·  {v['layout']}  ·  {v['azimuth']:+.0f}°/{v['elevation']:.0f}°  "
+                                 f"·  Teil {v['yaw']:.0f}°")
+            it.setData(Qt.UserRole, v)
+            self.saved.addItem(it)
+
+    def _load_saved(self, it):
+        v = it.data(Qt.UserRole)
+        i = self.layout_box.findData(v["layout"])
+        if i >= 0:
+            self.layout_box.setCurrentIndex(i)
+        self.view.set_params(az=v["azimuth"], el=v["elevation"], yaw=v["yaw"], zoom=v["zoom"])
+
+    def _delete_saved(self):
+        j, it = self.job(), self.saved.currentItem()
+        if not j or not it:
+            return
+        name = it.data(Qt.UserRole)["name"]
+        with self.win.store.lock:
+            j.settings["custom_views"] = [v for v in self._views(j) if v["name"] != name]
+            self.win.store.save()
+        self._fill_saved()

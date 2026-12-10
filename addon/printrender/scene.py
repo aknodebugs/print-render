@@ -304,7 +304,8 @@ def _varied_view(view: View, v: dict) -> View:
 
 def render_views(objs, mood: dict, layouts: list[str], views: list[View], formats: list[str],
                  quality: str, out_dir: Path, seam_mm=None, offset_mm=None,
-                 samples: int | None = None, log=print, skip_existing: bool = False) -> list[Path]:
+                 samples: int | None = None, log=print, skip_existing: bool = False,
+                 custom: list[dict] | None = None) -> list[Path]:
     """Anordnungen × Ansichten × Formate rendern. Rückgabe: geschriebene Dateien.
     skip_existing: vorhandene Bilder nicht neu rechnen (Fortsetzen nach Abbruch).
 
@@ -318,10 +319,15 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
     n_plan = sum(len(formats) for layout in layouts for view in views
                  if not (view.kind in ("detail", "seam") and layout != "upright")
                  and not (view.kind == "seam" and seam_mm is None))
+    custom = custom or []
+    n_plan += len(custom) * len(formats)
     log(f"Geplant: {n_plan} Bilder")
     from .progress import step
     n_done = 0
-    for layout in layouts:
+    all_layouts = list(layouts) + [c["layout"] for c in custom if c["layout"] not in layouts]
+    all_layouts = list(dict.fromkeys(all_layouts))
+    std_layouts = set(layouts)
+    for layout in all_layouts:
         t0 = time.perf_counter()
         step(f"Teil anordnen: {LAYOUT_LABELS.get(layout, layout)} (Physik)")
         if not arr.apply(layout, parts, log=log):
@@ -332,7 +338,7 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
         lo, hi = bb.world_bbox(visible)
         target = (lo + hi) / 2
         rig = build_mood(mood, lo, hi, visible)
-        for view in views:
+        for view in (views if layout in std_layouts else []):
             if view.kind in ("detail", "seam") and layout != "upright":
                 continue
             for fmt in formats:
@@ -386,6 +392,36 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                 log(f"Bild {f.name:<34} {res[0]}x{res[1]}  {time.perf_counter() - t:.1f} s")
                 written.append(f)
                 bpy.data.objects.remove(cam, do_unlink=True)
+        # eigene Ansichten aus dem Studio: genau wie gewählt, ohne Zufallsvariation
+        from .custom import Yaw
+        for cv in [c for c in custom if c["layout"] == layout]:
+            with Yaw(objs, cv["yaw"]):
+                vis2 = [o for o in objs if not o.hide_render]
+                lo2, hi2 = bb.world_bbox(vis2)
+                target2 = (lo2 + hi2) / 2
+                for fmt in formats:
+                    res = resolution(fmt, quality)
+                    suffix = "" if fmt == "16:9" else "_" + fmt.replace(":", "x")
+                    f = out_dir / f"{layout}_{cv['name']}{suffix}.png"
+                    n_done += 1
+                    if skip_existing and f.is_file() and f.stat().st_size > 0:
+                        log(f"Bild {f.name:<34} vorhanden, übersprungen")
+                        written.append(f)
+                        continue
+                    v = View(cv["name"], cv["name"], cv["azimuth"], cv["elevation"])
+                    cam = view_camera(v, vis2, lo2, hi2, mood["lens_mm"], res[0] / res[1], None,
+                                      mood.get("frame_margin", 1.2) * cv["zoom"])
+                    aim_rig(rig, cam.location - target2)
+                    set_dof(cam, lo2, hi2, mood, res[0])
+                    cam.data.shift_y = mood.get("frame_shift", 0.0) * res[1] / max(res)
+                    t = time.perf_counter()
+                    step(f"Bild {n_done} von {n_plan} rendern: {f.name} (eigene Ansicht)",
+                         100 * (n_done - 1) / max(n_plan, 1))
+                    bb.render_still(cam, f, res=res, samples=spp, view_transform=None,
+                                    noise_threshold=QUALITY[quality]["noise"])
+                    log(f"Bild {f.name:<34} {res[0]}x{res[1]}  {time.perf_counter() - t:.1f} s")
+                    written.append(f)
+                    bpy.data.objects.remove(cam, do_unlink=True)
         clear_rig(rig)
     arr.reset(parts)
     return written
