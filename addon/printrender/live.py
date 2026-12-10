@@ -17,9 +17,11 @@ import time
 
 import numpy as np
 
-TILE_SIZE = 1024          # Kachelgröße beim Rendern mit Live-Vorschau (Blender-Standard 2048 = nur 4 Kacheln bei 4K)
+# Kachelgröße beim Rendern mit Live-Vorschau (Blender-Standard 2048 = nur 4 Kacheln bei 4K);
+# das Studio kann kleinere Kacheln wählen, damit man das Bild Stück für Stück entstehen sieht
+TILE_SIZE = int(os.environ.get("PRINTRENDER_LIVE_TILE") or 1024)
 PREVIEW_W = 1600
-EVERY_S = 2.5
+EVERY_S = float(os.environ.get("PRINTRENDER_LIVE_EVERY") or 2.5)
 
 
 def enabled() -> str | None:

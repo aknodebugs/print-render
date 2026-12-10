@@ -8,16 +8,17 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QProcess, Qt
+from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QTimer
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QProgressBar,
+                               QPushButton, QVBoxLayout, QWidget)
 
 from . import core
 from .viewer3d import Viewer3D
 
 POSE_DIR = core.DATA / "lagen"
 PROBE_DIR = core.DATA / "probebild"
+LIVE = core.DATA / "live_eigen.png"        # Live-Bild der Seite (getrennt vom Live-Bild der Warteschlange)
 
 
 def _key(job: core.Job) -> str:
@@ -51,6 +52,19 @@ class CustomViewPage(QWidget):
         self.probe.setMinimumHeight(160)
         self.probe.setStyleSheet("background:#111;border-radius:8px;color:#888")
         left.addWidget(self.probe, 2)
+        self.prog = QProgressBar()
+        self.prog.setRange(0, 100)
+        self.prog.setFixedHeight(10)
+        self.prog.setTextVisible(False)
+        self.prog.hide()
+        left.addWidget(self.prog)
+        self.prog_text = QLabel("")
+        self.prog_text.setObjectName("muted")
+        self.prog_text.hide()
+        left.addWidget(self.prog_text)
+        self._live_timer = QTimer(self, interval=700)
+        self._live_timer.timeout.connect(self._poll_live)
+        self._live_mtime = 0.0
         root.addLayout(left, 1)
 
         side = QVBoxLayout()
@@ -153,10 +167,20 @@ class CustomViewPage(QWidget):
         self.proc.setArguments(args[1:])
         self.proc.setWorkingDirectory(str(core.ROOT))
         self.proc.setProcessChannelMode(QProcess.MergedChannels)
+        env = QProcessEnvironment.systemEnvironment()
+        for k, v in (("PRINTRENDER_LIVE", str(LIVE)), ("PRINTRENDER_LIVE_TILE", "512"),
+                     ("PRINTRENDER_LIVE_EVERY", "1.2"), ("PYTHONUNBUFFERED", "1"), ("PYTHONIOENCODING", "utf-8")):
+            env.insert(k, v)
+        self.proc.setProcessEnvironment(env)
         self.proc.readyReadStandardOutput.connect(self._read)
-        self.proc.finished.connect(lambda code, _s: (self._busy(False), done(code)))
+        self.proc.finished.connect(lambda code, _s: (self._busy(False), self._live_stop(), done(code)))
         self._busy(True)
+        for f in (LIVE, LIVE.with_name(LIVE.name + ".json")):
+            f.unlink(missing_ok=True)
+        self._live_mtime = 0.0
+        self._t_start = __import__("time").time()
         self.proc.start()
+        self._live_timer.start()
 
     def _read(self):
         txt = bytes(self.proc.readAllStandardOutput()).decode("utf-8", "replace")
@@ -164,6 +188,47 @@ class CustomViewPage(QWidget):
             if line.startswith("Schritt:"):
                 t, _, p = line[8:].partition("|")
                 self.status.setText(t.strip() + (f"  ({float(p):.0f} %)" if p.strip() else ""))
+
+    # ------------------------------------------------------------------ Live-Bild + Fortschritt
+    def _poll_live(self):
+        import time as _t
+        info = None
+        try:
+            info = json.loads(LIVE.with_name(LIVE.name + ".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+        if info:
+            pct = int(info.get("percent", 0))
+            el = float(info.get("elapsed", 0.0))
+            self.prog.show()
+            self.prog_text.show()
+            self.prog.setValue(pct)
+            if info.get("state") == "startet" or pct == 0:
+                txt = f"Cycles baut die Szene auf und lädt Texturen …  ({el:.0f} s)"
+            else:
+                left = el * (100 - pct) / pct if pct >= 3 else None
+                txt = (f"{info.get('name', '')}  ·  {pct} % der Kacheln fertig  ·  {el:.0f} s"
+                       + (f"  ·  noch ca. {left:.0f} s" if left is not None else ""))
+            self.prog_text.setText(txt)
+        try:
+            m = LIVE.stat().st_mtime
+        except OSError:
+            m = 0.0
+        if m and m != self._live_mtime:
+            self._live_mtime = m
+            pm = QPixmap(str(LIVE))
+            if not pm.isNull():
+                self.probe.setPixmap(pm.scaled(self.probe.width(), self.probe.height(), Qt.KeepAspectRatio,
+                                               Qt.SmoothTransformation))
+        if not info:
+            self.prog_text.show()
+            self.prog_text.setText(f"Vorbereitung (Szene laden, ggf. slicen) …  "
+                                   f"{_t.time() - getattr(self, '_t_start', _t.time()):.0f} s")
+
+    def _live_stop(self):
+        self._live_timer.stop()
+        self.prog.hide()
+        self.prog_text.hide()
 
     def _busy(self, on: bool):
         for b in (self.b_poses, self.b_probe, self.b_save, self.b_render):

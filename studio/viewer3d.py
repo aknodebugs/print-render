@@ -53,7 +53,7 @@ def view_direction(az_deg: float, el_deg: float) -> np.ndarray:
     return np.array([math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)])
 
 
-def fit_camera(lo, hi, direction, lens_mm, aspect, margin):
+def fit_camera(lo, hi, direction, lens_mm, aspect, margin, shift=0.0):
     """Wie scene.fit_camera: (Kameraposition, Ziel, right, up, fwd)."""
     target = (lo + hi) / 2
     fwd = -direction / np.linalg.norm(direction)
@@ -69,7 +69,8 @@ def fit_camera(lo, hi, direction, lens_mm, aspect, margin):
             for z in (lo[2], hi[2]):
                 rel = np.array([x, y, z]) - target
                 a, b, c = rel @ right, rel @ up, rel @ -fwd
-                dist = max(dist, c + abs(a) * margin / tan_w, c + abs(b) * margin / tan_h)
+                th = tan_h * max(0.2, 1 + 2 * shift if b > 0 else 1 - 2 * shift)
+                dist = max(dist, c + abs(a) * margin / tan_w, c + abs(b) * margin / th)
     return target - fwd * dist, target, right, up, fwd, tan_w, tan_h, dist
 
 
@@ -198,7 +199,8 @@ class Viewer3D(QOpenGLWidget):
     def camera(self):
         lo, hi = self._bbox()
         aspect = 16 / 9 if self.fmt == "16:9" else 9 / 16
-        return fit_camera(lo, hi, view_direction(self.az, self.el), self.lens, aspect, self.margin * self.zoom)
+        return fit_camera(lo, hi, view_direction(self.az, self.el), self.lens, aspect, self.margin * self.zoom,
+                          self.shift)
 
     def paintGL(self):
         gl = self.gl

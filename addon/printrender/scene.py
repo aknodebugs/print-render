@@ -194,8 +194,11 @@ def _corners(lo: Vector, hi: Vector):
 
 
 def fit_camera(name: str, lo: Vector, hi: Vector, direction: Vector, lens_mm: float,
-               aspect: float, margin: float = 1.2) -> bpy.types.Object:
-    """Kamera aus `direction` so weit weg, dass alle 8 Box-Ecken mit Rand ins Bild passen."""
+               aspect: float, margin: float = 1.2, shift: float = 0.0) -> bpy.types.Object:
+    """Kamera aus `direction` so weit weg, dass alle 8 Box-Ecken mit Rand ins Bild passen.
+    shift: spätere Objektivverschiebung nach oben (Anteil der Bildhöhe, frame_shift) – das Bildfenster
+    liegt dann höher, unten ist weniger Platz; das wird hier eingerechnet (sonst wird das Teil bei
+    tiefer Kamera unten abgeschnitten)."""
     target = (lo + hi) / 2
     fwd = -direction.normalized()                         # Blickrichtung
     up_ref = Vector((0, 0, 1)) if abs(fwd.z) < 0.99 else Vector((0, 1, 0))
@@ -208,7 +211,8 @@ def fit_camera(name: str, lo: Vector, hi: Vector, direction: Vector, lens_mm: fl
     for c in _corners(lo, hi):
         rel = c - target
         x, y, z = rel.dot(right), rel.dot(up), rel.dot(-fwd)   # z: Richtung Kamera
-        dist = max(dist, z + abs(x) * margin / tan_w, z + abs(y) * margin / tan_h)
+        th = tan_h * max(0.2, 1 + 2 * shift if y > 0 else 1 - 2 * shift)
+        dist = max(dist, z + abs(x) * margin / tan_w, z + abs(y) * margin / th)
     cam = bb.add_camera(name, target - fwd * dist, target, lens_mm)
     cam.data.sensor_fit = "HORIZONTAL" if aspect >= 1 else "VERTICAL"
     if aspect < 1:
@@ -216,13 +220,13 @@ def fit_camera(name: str, lo: Vector, hi: Vector, direction: Vector, lens_mm: fl
     return cam
 
 
-def view_camera(view: View, objs, lo, hi, lens_mm, aspect, seam_target=None, margin=1.2):
+def view_camera(view: View, objs, lo, hi, lens_mm, aspect, seam_target=None, margin=1.2, shift=0.0):
     if view.kind == "detail":
         return bb.closeup_camera(objs, lo, hi, field_mm=14.0)
     if view.kind == "seam":
         return seam_target() if seam_target else None
     d = Vector(view_direction(view.azimuth, view.elevation))
-    return fit_camera(f"cam_{view.key}", lo, hi, d, lens_mm, aspect, margin)
+    return fit_camera(f"cam_{view.key}", lo, hi, d, lens_mm, aspect, margin, shift)
 
 
 def set_dof(cam, lo: Vector, hi: Vector, mood: dict, res_x: int, enabled=True, extra_stops: float = 0.0):
@@ -393,7 +397,8 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                     rd = np.random.default_rng(zlib.crc32(("dist|" + vkey).encode("utf-8")))
                     margin *= DISTANCES[level] * (1 + distance_var * rd.uniform(-1, 1))
                     margin = max(margin, 1.06)
-                cam = view_camera(v_view, visible, lo, hi, lens, aspect, seam_fn, margin)
+                cam = view_camera(v_view, visible, lo, hi, lens, aspect, seam_fn, margin,
+                                  mood.get("frame_shift", 0.0) if view.kind == "full" else 0.0)
                 if cam is None:
                     continue
                 aim_rig(rig, Matrix.Rotation(math.radians(var["light_deg"]), 3, "Z") @ (cam.location - target),
@@ -445,7 +450,7 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                         continue
                     v = View(cv["name"], cv["name"], cv["azimuth"], cv["elevation"])
                     cam = view_camera(v, vis2, lo2, hi2, mood["lens_mm"], res[0] / res[1], None,
-                                      mood.get("frame_margin", 1.2) * cv["zoom"])
+                                      mood.get("frame_margin", 1.2) * cv["zoom"], mood.get("frame_shift", 0.0))
                     aim_rig(rig, cam.location - target2)
                     set_dof(cam, lo2, hi2, mood, res[0])
                     # Objektivverschiebung wie in der Studio-Vorschau (Rahmenanteile -> Blender-Einheit)
