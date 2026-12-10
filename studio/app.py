@@ -814,6 +814,19 @@ def main():
         except Exception:
             pass
     app = QApplication(sys.argv)
+    # nur ein Studio gleichzeitig: zwei würden dieselben Aufträge doppelt rendern und sich die GPU teilen
+    from PySide6.QtCore import QLockFile
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
+    lock = QLockFile(str(core.DATA / "studio.lock"))
+    lock.setStaleLockTime(0)
+    if not lock.tryLock(200):
+        sock = QLocalSocket()
+        sock.connectToServer("print-render-studio")
+        if sock.waitForConnected(1000):
+            sock.write(b"show")
+            sock.waitForBytesWritten(1000)
+        return 0
+    app._lock = lock
     app.setWindowIcon(_icon())
     apply_dark(app)
     app.setQuitOnLastWindowClosed(False)
@@ -823,6 +836,18 @@ def main():
     runner = core.Runner(store, on_change=bridge.changed.emit)
     win = MainWindow(store, runner, bridge)
     runner.pre_start = win.update_between_jobs
+    QLocalServer.removeServer("print-render-studio")
+    server = QLocalServer(app)
+    server.listen("print-render-studio")
+
+    def _show_from_second_start():
+        c = server.nextPendingConnection()
+        if c is not None:
+            c.close()
+        win.showNormal()
+        win.raise_()
+        win.activateWindow()
+    server.newConnection.connect(_show_from_second_start)
     tray = QSystemTrayIcon(_icon(), app)
     menu = QMenu()
     a_show = QAction("Fenster öffnen", menu)

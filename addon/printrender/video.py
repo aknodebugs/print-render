@@ -142,8 +142,27 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     out_file.parent.mkdir(parents=True, exist_ok=True)
     _set_video_output(sc, out_file, fps)
     t = time.perf_counter()
+    from .progress import step
+    step(f"Video rendern: {out_file.name} ({n} Frames)")
     log(f"Video {out_file.name}: {n} Frames, {res[0]}x{res[1]}, {sc.cycles.samples} Samples ...")
-    bpy.ops.render.render(animation=True)
+    from . import live
+    target = live.enabled()
+    if target:
+        # kleinere Kacheln, damit die Vorschau jeden Frame Stück für Stück zeigt
+        sc.cycles.use_auto_tile = True
+        sc.cycles.tile_size = 512
+        with live.Live(target, out_file.name, sc.cycles.samples, sc.view_settings.exposure, res) as L:
+            L.frames = n
+
+            def _frame(scene, *_):
+                L.frame = scene.frame_current - scene.frame_start + 1
+            bpy.app.handlers.frame_change_pre.append(_frame)
+            try:
+                bpy.ops.render.render(animation=True)
+            finally:
+                bpy.app.handlers.frame_change_pre.remove(_frame)
+    else:
+        bpy.ops.render.render(animation=True)
     log(f"Video {out_file.name} fertig ({time.perf_counter() - t:.0f} s)")
 
     # aufräumen

@@ -97,6 +97,8 @@ class Live:
         self.target, self.name, self.samples = target, name, max(1, samples)
         self.gain = 2.0 ** exposure
         self.res = res
+        self.frame = self.frames = 0        # Video: aktueller Frame / Anzahl (setzt ein Frame-Handler)
+        self._img = self._have = None       # letztes Bild bleibt stehen, neue Kacheln überschreiben es
         self.stop = threading.Event()
         self.t0 = time.time()
         self.th = threading.Thread(target=self._run, daemon=True)
@@ -142,8 +144,13 @@ class Live:
             pw, ph = W // step, H // step
             nx, ny = -(-W // tw), -(-H // th)
             done_chunks = complete_chunks(files[-1], nx * ny, nx)
-            img = np.zeros((ph, pw, 3), np.float32)
-            have = np.zeros((ph, pw), bool)
+            if self._img is None or self._img.shape[:2] != (ph, pw):
+                self._img = np.zeros((ph, pw, 3), np.float32)
+                self._have = np.zeros((ph, pw), bool)
+                self._file = None
+            img, have = self._img, self._have
+            if files[-1] != getattr(self, "_file", None):   # neuer Frame: Fortschritt neu zählen
+                self._file, self._fresh = files[-1], np.zeros((ph, pw), bool)
             for y in range(0, H, th):
                 for x in range(0, W, tw):
                     x1, y1 = min(x + tw, W), min(y + th, H)
@@ -168,10 +175,11 @@ class Live:
                     small = rgb[::step, ::step][: sy.stop - sy.start, : sx.stop - sx.start]
                     img[sy, sx][: small.shape[0], : small.shape[1]] = small
                     have[sy, sx] = True
+                    self._fresh[sy, sx] = True
         finally:
             inp.geterror()
             inp.close()
-        self._write(self._tonemap(img, have, step), round(float(have.mean()) * 100), 100, "rendert")
+        self._write(self._tonemap(img, have, step), round(float(self._fresh.mean()) * 100), 100, "rendert")
 
     def _tonemap(self, img, have, step):
         x = np.maximum(img * self.gain, 0.0)
@@ -196,6 +204,9 @@ class Live:
             _replace(tmp, self.target)
         info = {"name": self.name, "percent": done, "state": state,
                 "elapsed": round(time.time() - self.t0, 1), "res": list(self.res), "time": time.time()}
+        if self.frames:
+            info.update(frame=self.frame, frames=self.frames,
+                        total_percent=round(100 * (max(self.frame - 1, 0) + done / 100) / self.frames, 1))
         tmpj = self.target + ".json.tmp"
         with open(tmpj, "w", encoding="utf-8") as f:
             json.dump(info, f)

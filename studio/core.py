@@ -23,12 +23,53 @@ from . import system
 
 ROOT = Path(__file__).resolve().parents[1]
 RENDER_PY = ROOT / "render.py"
-DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "print-render"
+LEGACY_DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "print-render"
+
+
+def _data_dir() -> Path:
+    """Zustand neben dem Programm (_data). Nicht mehr unter %LOCALAPPDATA%/print-render: Programme aus
+    App-Paketen (MSIX, z. B. Claude) sehen dort einen umgeleiteten Ordner -> zwei Studios mit
+    verschiedenen Einstellungen. Der Programmordner ist für alle gleich."""
+    d = ROOT / "_data"
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        (d / ".schreibtest").write_text("x")
+        (d / ".schreibtest").unlink()
+        return d
+    except OSError:
+        LEGACY_DATA.mkdir(parents=True, exist_ok=True)
+        return LEGACY_DATA
+
+
+DATA = _data_dir()
 LIVE_FILE = DATA / "live.png"              # Live-Vorschau des laufenden Renders (schreibt Blender, liest die Oberfläche)
-DATA.mkdir(parents=True, exist_ok=True)
 CONFIG_FILE = DATA / "config.json"
 JOBS_FILE = DATA / "jobs.json"
 LOG_FILE = DATA / "studio.log"
+
+
+def _migrate_legacy() -> None:
+    """Einmalig: Einstellungen und Aufträge aus dem alten Ordner übernehmen (Aufträge zusammenführen)."""
+    mark = LEGACY_DATA / f"uebernommen_{hashlib.md5(str(DATA).lower().encode()).hexdigest()[:8]}.txt"
+    if DATA == LEGACY_DATA or not LEGACY_DATA.is_dir() or mark.exists():
+        return
+    try:
+        if not CONFIG_FILE.exists() and (LEGACY_DATA / "config.json").exists():
+            shutil.copy2(LEGACY_DATA / "config.json", CONFIG_FILE)
+        old = LEGACY_DATA / "jobs.json"
+        if old.exists():
+            mine = json.loads(JOBS_FILE.read_text(encoding="utf-8")) if JOBS_FILE.exists() else []
+            keys = {(os.path.normcase(j["source"]), j.get("added")) for j in mine}
+            for j in json.loads(old.read_text(encoding="utf-8")):
+                if (os.path.normcase(j["source"]), j.get("added")) not in keys:
+                    mine.append(j)
+            JOBS_FILE.write_text(json.dumps(mine, indent=1, ensure_ascii=False), encoding="utf-8")
+        mark.write_text(f"Daten liegen jetzt in {DATA}\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
+_migrate_legacy()
 
 BLENDER_CANDIDATES = [r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe",
                       r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"]
@@ -145,6 +186,9 @@ class Job:
     settings: dict
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
     state: str = "wartend"            # wartend, läuft, pausiert, fertig, fehler, abgebrochen
+    phase: str = ""                   # aktueller Arbeitsschritt ("Schritt: ..." aus render.py)
+    phase_pct: float = -1.0           # Prozent des Schritts, -1 = unbekannt
+    phase_t0: float = 0.0
     auto: bool = False                # von der Ordnerüberwachung angelegt
     added: float = field(default_factory=time.time)
     finished: float = 0.0
@@ -631,6 +675,15 @@ class Runner(threading.Thread):
             line = line.rstrip()
             if not line or line.startswith("Fra:"):
                 continue
+            if line.startswith("Schritt: "):
+                txt, _, pct = line[9:].partition(" | ")
+                job.phase, job.phase_t0 = txt.strip(), time.time()
+                try:
+                    job.phase_pct = float(pct) if pct else -1.0
+                except ValueError:
+                    job.phase_pct = -1.0
+                self.on_change()
+                continue
             if line.startswith("Geplant:"):
                 m = re.search(r"(\d+)", line)
                 if m:
@@ -734,13 +787,15 @@ class Runner(threading.Thread):
         if source and source != job.source:
             log(f"Quelle aus Ausweichordner: {source}")
         log("Start: " + " ".join(cmd))
-        env = dict(os.environ, PYTHONIOENCODING="utf-8", PRINTRENDER_LIVE=str(LIVE_FILE))
+        # PYTHONUNBUFFERED: sonst kommen die Meldungen aus Blender erst am Ende des Auftrags an
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1", PRINTRENDER_LIVE=str(LIVE_FILE))
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                      encoding="utf-8", errors="replace", cwd=str(ROOT), env=env,
                                      creationflags=system.CREATE_NO_WINDOW | system.BELOW_NORMAL_PRIORITY_CLASS)
         self.job = job
         job.state = "läuft"
         job.images = 0
+        job.phase, job.phase_pct, job.phase_t0 = "Blender starten", -1.0, time.time()
         job.planned = job.img_timed = job.video_frames = job.video_done = 0
         job.img_secs = 0.0
         job.started = time.time()

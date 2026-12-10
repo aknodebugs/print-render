@@ -22,6 +22,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "addon"))
+# Zeilenweise ausgeben: in Blender ist stdout bei einer Pipe sonst blockgepuffert -> das Studio sähe
+# die Meldungen erst am Ende des Auftrags (Blender ignoriert PYTHONUNBUFFERED)
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(line_buffering=True)
+    except (AttributeError, ValueError):
+        pass
 
 from printrender.gcode import DETAIL_LEVELS, parse_gcode  # noqa: E402
 from printrender.inspect3mf import _print_human, inspect  # noqa: E402
@@ -35,6 +42,11 @@ try:
     IN_BLENDER = True
 except ImportError:
     IN_BLENDER = False
+
+
+def step(text, pct=None):
+    from printrender.progress import step as _s
+    _s(text, pct)
 
 
 def _script_args() -> list[str]:
@@ -187,6 +199,7 @@ def run_blender(a) -> int:
             print(f"FEHLER: Platte {a.plate} fehlt.", file=sys.stderr)
             return 2
         first_tool = plate.filaments[0].index if plate.filaments else 0
+        step("G-Code einlesen")
         res = parse_gcode(proj.iter_gcode_lines(plate.index), DETAIL_LEVELS[a.detail],
                           include_support=a.support, initial_tool=first_tool)
     t_parse = time.perf_counter() - t0
@@ -199,6 +212,7 @@ def run_blender(a) -> int:
 
     bb.clear_scene()
     t1 = time.perf_counter()
+    step("Druckbahnen als 3D-Modell aufbauen")
     root, stats = bb.build_print(res.paths, plate.filaments, info.name, k=a.profile_points,
                                  preset_override=a.material, colour_override=a.colour,
                                  filament_override=a.filament)
@@ -228,6 +242,7 @@ def _render_scene(a, name, root, stats, res) -> int:
         layouts = parse_layouts(a.layouts)
         views = parse_views(a.views)
         formats = parse_formats(a.format)
+        step("Raum, Licht und Materialien laden")
         dev = bb.enable_gpu()
         print(f"Mood '{mood['label']}', {len(layouts)} Anordnung(en) × {len(views)} Ansicht(en) × {len(formats)} Format(e), "
               f"Qualität {a.quality} ({dev}) -> {out}")
@@ -291,8 +306,10 @@ def _ensure_sliced(a) -> int:
                 print(f"Baugruppe bereits geslict: {done}")
                 a.input = str(done)
                 return 0
+            step("STEP-Datei in Einzelteile zerlegen")
             man = assembly.split_step(src, work / "parts")
             if len(man["parts"]) > 1:
+                step(f"Baugruppe slicen ({len(man['parts'])} Teile, Bambu Studio)")
                 a.input = str(assembly.slice_assembly(src, st, work, manifest=man, settings_key=key))
                 return 0
         cached = work / f"{stem}.gcode.3mf"
@@ -307,10 +324,13 @@ def _ensure_sliced(a) -> int:
             # Einzelteil: gleiche Drucklagen-Wahl wie bei Baugruppen
             stl = src
             if src.suffix.lower() != ".stl":
+                step("STEP-Datei in Einzelteile zerlegen")
                 man = assembly.split_step(src, work / "parts")
                 stl = work / "parts" / man["parts"][0]["file"]
+            step("Drucklage bestimmen (wie in Bambu Studio hinlegen)")
             src = assembly.oriented_copy(stl, work / f"{stem}__druck.stl")
             st = replace(st, orient=False)
+        step("Slicen mit Bambu Studio")
         g = slicer.slice_model(src, st, work, settings_key=key)
         if g != cached:
             g = g.replace(cached)

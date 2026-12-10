@@ -8,3 +8,4 @@ slice/
 .claude/
 tools/dist/
 _runtime/
+_data/

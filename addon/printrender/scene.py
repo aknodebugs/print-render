@@ -319,8 +319,11 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                  if not (view.kind in ("detail", "seam") and layout != "upright")
                  and not (view.kind == "seam" and seam_mm is None))
     log(f"Geplant: {n_plan} Bilder")
+    from .progress import step
+    n_done = 0
     for layout in layouts:
         t0 = time.perf_counter()
+        step(f"Teil anordnen: {LAYOUT_LABELS.get(layout, layout)} (Physik)")
         if not arr.apply(layout, parts, log=log):
             log(f"Anordnung '{layout}' passt nicht zu diesem Teil – übersprungen")
             continue
@@ -367,12 +370,15 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                 f = out_dir / f"{layout}_{view.key}{suffix}.png"
                 if skip_existing and f.is_file() and f.stat().st_size > 0:
                     log(f"Bild {f.name:<34} vorhanden, übersprungen")
+                    n_done += 1
                     written.append(f)
                     restore_lights(lights_saved)
                     vs.exposure = base_ev
                     bpy.data.objects.remove(cam, do_unlink=True)
                     continue
                 t = time.perf_counter()
+                n_done += 1
+                step(f"Bild {n_done} von {n_plan} rendern: {f.name}", 100 * (n_done - 1) / max(n_plan, 1))
                 bb.render_still(cam, f, res=res, samples=spp, view_transform=None,
                                 noise_threshold=QUALITY[quality]["noise"])
                 vs.exposure = base_ev
