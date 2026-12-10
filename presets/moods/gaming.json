@@ -1,12 +1,12 @@
 {
   "label": "Gaming (RGB)",
-  "notes": "Dunkles Zimmer, schwarzer Tisch, Monitor mit Farbverlauf, LED-Streifen an der Wand. Pink/Lila-Kantenlicht setzt farbige Reflexe aufs Teil. Farben mit --accent aenderbar.",
+  "notes": "Dunkles Zimmer, schwarzer Tisch, LED-Streifen an der Wand. Hauptlicht seitlich wie eine Schreibtischlampe (klarer Schlagschatten), wenig Fuell- und Umgebungslicht. Pink/Lila-Kantenlicht setzt farbige Reflexe aufs Teil. Farben mit --accent aenderbar.",
   "lens_mm": 50,
   "exposure": -0.35,
   "look": "AgX - Medium High Contrast",
   "dof": {
     "fstop": 2.8,
-    "max_blur_px": 14.0
+    "max_blur_px": 5.0
   },
   "accent": [
     "#9B30FF",
@@ -45,19 +45,19 @@
   },
   "world": {
     "hdri": "neon_photostudio",
-    "strength": 0.25,
+    "strength": 0.1,
     "rotation": 0
   },
   "lights": [
     {
       "name": "key",
       "direction": [
-        -1.0,
-        -0.8,
-        1.1
+        -1.3,
+        -0.3,
+        1.2
       ],
-      "power": 7.0,
-      "size": 0.5,
+      "power": 12,
+      "size": 0.12,
       "colour": "#E8EAF5"
     },
     {
@@ -67,7 +67,7 @@
         -0.8,
         0.4
       ],
-      "power": 1.2,
+      "power": 0.7,
       "size": 1.5,
       "colour": "accent1"
     },
@@ -114,7 +114,7 @@
         -0.5,
         0.35
       ],
-      "power": 22.0,
+      "power": 10,
       "size": 0.5,
       "size_y": 0.8,
       "colour": "#F0E6FF"

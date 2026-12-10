@@ -22,14 +22,14 @@ UA = {"User-Agent": "print-render-asset-fetch/1.0"}
 
 # id -> (Art, Auflösung)
 TEXTURES = {
-    "wood_table_001": "4k",        # Eiche, Tischplatte
-    "dark_wood": "4k",             # Nussbaum/Mahagoni, satiniert
-    "kitchen_wood": "4k",          # helle Eiche/Kiefer, lackiert
+    "wood_table_001": "8k",        # Eiche, Tischplatte
+    "dark_wood": "8k",             # Nussbaum/Mahagoni, satiniert
+    "kitchen_wood": "8k",          # helle Eiche/Kiefer, lackiert
     "brown_leather": "2k",         # Schreibtischunterlage Leder
     "beige_wall_001": "2k",        # Wand gestrichen
     "white_rough_plaster": "2k",   # Wand Putz hell
     "painted_concrete": "2k",      # Wand dunkel/grau
-    "plywood": "2k",               # Werkbank-Platte Multiplex
+    "plywood": "8k",               # Werkbank-Platte Multiplex
     "concrete_wall_006": "2k",     # Werkstattwand
 }
 HDRIS = {

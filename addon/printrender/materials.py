@@ -116,7 +116,7 @@ def library_colour(fila_id: str, hex_colour: str, library: dict | None = None) -
 
 
 def find_filament(query: str, library: dict | None = None) -> tuple[str, dict, dict | None]:
-    """'PLA Silk+' oder 'PLA Silk+/Gold' (deutsch oder englisch, Gross/klein egal)
+    """'PLA Silk+', 'PLA Silk+/Gold' (deutsch oder englisch, Gross/klein egal) oder 'PLA Matte/#3A3F47'.
     -> (fila_id, Linie, Farbe oder None). Wirft PresetError mit Vorschlägen."""
     lib = load_library() if library is None else library
     names = {l["name"].lower() for l in lib.values()}
@@ -137,6 +137,9 @@ def find_filament(query: str, library: dict | None = None) -> tuple[str, dict, d
     if not col_q.strip():
         return fid, line, None
     cq = col_q.strip().lower()
+    if re.fullmatch(r"#?[0-9a-f]{6}", cq):         # eigene Farbe, z. B. "PLA Matte/#3A3F47"
+        h = _norm_hex(cq)
+        return fid, line, {"code": "", "name": {"de": h, "en": h}, "hex": [h], "kind": "solid"}
     for c in line["colours"]:
         if cq in (c["name"].get("de", "").lower(), c["name"].get("en", "").lower(), c["code"].lower()):
             return fid, line, c

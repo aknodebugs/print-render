@@ -12,7 +12,7 @@ from . import core, system
 
 
 def _git(*args: str, timeout: int = 60) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(core.ROOT), *args], capture_output=True, text=True,
+    return subprocess.run([core.git_exe() or "git", "-C", str(core.ROOT), *args], capture_output=True, text=True,
                           errors="replace", timeout=timeout, creationflags=system.CREATE_NO_WINDOW)
 
 

@@ -203,7 +203,10 @@ class Dashboard(QWidget):
         self.b_now.clicked.connect(win._force)
         self.b_add = QPushButton("Datei hinzufügen …")
         self.b_add.clicked.connect(win._add_files)
-        for b in (self.b_now, self.b_pause, self.b_add):
+        self.b_folder = QPushButton("Ordner hinzufügen …")
+        self.b_folder.setToolTip("Alle STEP/3MF/STL im Ordner und allen Unterordnern rendern; Duplikate werden übersprungen")
+        self.b_folder.clicked.connect(win._add_folder)
+        for b in (self.b_now, self.b_pause, self.b_add, self.b_folder):
             btns.addWidget(b)
         btns.addStretch(1)
         left.addLayout(btns)

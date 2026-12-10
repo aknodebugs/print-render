@@ -21,6 +21,9 @@ TEXTURE_SIZE_M = {
     "plywood": 0.5, "concrete_wall_006": 2.0,      # echte Scan-Grösse laut Poly Haven
 }
 
+# Faserrichtung der Holz-Scans im Mapping-Raum (x/y der Box-Projektion von oben; im Bild gedreht)
+GRAIN_AXIS = {"wood_table_001": "u", "dark_wood": "v", "kitchen_wood": "u", "plywood": "v"}
+
 
 def available() -> bool:
     return ROOT.is_dir()
@@ -35,12 +38,15 @@ def _img(path: Path, colour: bool):
 
 def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_scale=1.0,
                   bump=1.0, rotate_deg=0.0, size_m: float | None = None, antitile: bool = False,
-                  grime: float = 0.0):
+                  grime: float = 0.0, micro: float = 1.0):
     """Material aus Scan-Texturen (Farbe, Rauheit, Normal), Projektion über Objektkoordinaten
     in echter Grösse. tint: lineare RGB-Multiplikation (z. B. Wand umfärben).
     antitile: zweite, gedrehte und verschobene Abtastung, per Rauschen eingeblendet -> keine sichtbare
     Kachelwiederholung bei kleinen Scans (Spiel-Look). grime: 0..1 Gebrauchsspuren (dunkle Flecken,
-    angegriffene Stellen matter/glänzender, feine Kratzer) wie auf einer echten Werkbank."""
+    angegriffene Stellen matter/glänzender, feine Kratzer) wie auf einer echten Werkbank.
+    micro: prozedurale Mikrostruktur unter der Scan-Auflösung (Holzfasern/Poren, sonst feines Korn).
+    Ein 4K-Scan hat 0,15-0,5 mm pro Pixel; bei Nahaufnahmen wird er sonst mehrfach vergrössert und
+    wirkt neben dem scharfen Teil matschig, wie unscharf hineinkopiert."""
     d = ROOT / "textures" / tex_id
     diff = next(iter(d.glob("diff.*")), None)
     if diff is None:
@@ -149,6 +155,50 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         nt.links.new(grime_fac, dk.inputs[0])
         nt.links.new(col, dk.inputs[6])
         col = dk.outputs[2]
+    micro_h = None
+    if micro > 0:
+        size = size_m or TEXTURE_SIZE_M.get(tex_id, 1.0)
+        axis = GRAIN_AXIS.get(tex_id)
+        if axis:                         # Holz: Fasern ~4 mm lang, ~0,3 mm breit
+            along, across = size / 0.004, size / 0.0003
+            sc = (along, across, across) if axis == "u" else (across, along, across)
+        else:                            # Wand, Leder, Beton: feines, gleichmässiges Korn
+            sc = (size / 0.0004,) * 3
+        ms = nt.nodes.new("ShaderNodeMapping")
+        ms.vector_type = "POINT"
+        ms.inputs["Scale"].default_value = sc
+        nt.links.new(mp.outputs["Vector"], ms.inputs["Vector"])
+        fn = nt.nodes.new("ShaderNodeTexNoise")
+        fn.inputs["Scale"].default_value = 1.0
+        fn.inputs["Detail"].default_value = 6.0
+        fn.inputs["Roughness"].default_value = 0.6
+        nt.links.new(ms.outputs["Vector"], fn.inputs["Vector"])
+        pv = nt.nodes.new("ShaderNodeTexVoronoi")        # Poren / Vertiefungen
+        pv.inputs["Scale"].default_value = 0.35
+        nt.links.new(ms.outputs["Vector"], pv.inputs["Vector"])
+        pr = nt.nodes.new("ShaderNodeMapRange")
+        pr.inputs["From Min"].default_value = 0.12
+        pr.inputs["From Max"].default_value = 0.0
+        nt.links.new(pv.outputs["Distance"], pr.inputs["Value"])
+        hsum = nt.nodes.new("ShaderNodeMath")
+        hsum.operation = "MULTIPLY_ADD"
+        nt.links.new(pr.outputs["Result"], hsum.inputs[0])
+        hsum.inputs[1].default_value = -0.8
+        nt.links.new(fn.outputs["Fac"], hsum.inputs[2])
+        micro_h = hsum.outputs[0]
+        alb = nt.nodes.new("ShaderNodeMapRange")
+        alb.inputs["From Min"].default_value = 0.0
+        alb.inputs["From Max"].default_value = 0.65
+        alb.inputs["To Min"].default_value = 1.0 - (0.5 if axis else 0.25) * micro
+        alb.inputs["To Max"].default_value = 1.0 + 0.08 * micro
+        nt.links.new(micro_h, alb.inputs["Value"])
+        am = nt.nodes.new("ShaderNodeMix")
+        am.data_type = "RGBA"
+        am.blend_type = "MULTIPLY"
+        am.inputs[0].default_value = 1.0
+        nt.links.new(col, am.inputs[6])
+        nt.links.new(alb.outputs["Result"], am.inputs[7])
+        col = am.outputs[2]
     nt.links.new(col, b.inputs["Base Color"])
     rough = next(iter(d.glob("rough.*")), None)
     if rough:
@@ -175,6 +225,14 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         nm.inputs["Strength"].default_value = bump
         nt.links.new(n.outputs["Color"], nm.inputs["Color"])
         nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+    if micro_h is not None:
+        mb = nt.nodes.new("ShaderNodeBump")
+        mb.inputs["Strength"].default_value = min(1.0, 0.9 * micro)
+        mb.inputs["Distance"].default_value = 0.0001
+        nt.links.new(micro_h, mb.inputs["Height"])
+        if nor and bump > 0:
+            nt.links.new(nm.outputs["Normal"], mb.inputs["Normal"])
+        nt.links.new(mb.outputs["Normal"], b.inputs["Normal"])
     return m
 
 

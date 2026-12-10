@@ -90,9 +90,8 @@ class RenderSettings(QWidget):
         f = QFormLayout(self)
         self.mood = QComboBox()
         self.mood.addItems(sorted(p.stem for p in (PRESETS / "moods").glob("*.json")))
-        self.filament = QComboBox()
-        self.filament.setEditable(True)
-        self.filament.addItems(_filament_names())
+        from studio.filament import FilamentPicker
+        self.filament = FilamentPicker()
         self.bed = QComboBox()
         self.bed.addItem("aus der Datei", "auto")
         self.bed.addItem("Smooth PEI (glänzend)", "smooth")
@@ -143,7 +142,7 @@ class RenderSettings(QWidget):
 
     def load(self, s: dict):
         self.mood.setCurrentText(s["mood"])
-        self.filament.setCurrentText(s.get("filament") or "")
+        self.filament.set_value(s.get("filament") or "")
         self.bed.setCurrentIndex(max(0, self.bed.findData(s["bed"])))
         self.layouts.set(s["layouts"])
         self.views.set(s["views"])
@@ -159,7 +158,7 @@ class RenderSettings(QWidget):
         self.extra.setText(s.get("extra") or "")
 
     def value(self) -> dict:
-        return {"mood": self.mood.currentText(), "filament": self.filament.currentText().strip(),
+        return {"mood": self.mood.currentText(), "filament": self.filament.value(),
                 "bed": self.bed.currentData(), "layouts": self.layouts.get() or "all",
                 "views": self.views.get() or "three_quarter", "format": self.formats.get() or "16:9",
                 "quality": self.quality.currentData(), "video": self.video.isChecked(),
@@ -303,14 +302,22 @@ class MainWindow(QMainWindow):
             return [self.store.jobs[r] for r in rows if r < len(self.store.jobs)]
 
     def _add(self, paths):
-        n = 0
-        for p in paths:
-            p = Path(p)
-            files = [p] if p.is_file() else [f for f in p.rglob("*") if f.suffix.lower() in (".step", ".stp", ".stl", ".3mf")]
-            for f in files:
-                self.store.add(str(f), self.settings.value())
-                n += 1
-        self.status.setText(f"{n} Auftrag/Aufträge hinzugefügt")
+        """Dateien oder Ordner (mit allen Unterordnern); Duplikate werden übersprungen."""
+        cfg = core.load_config()
+        files = core.collect(paths, exclude=cfg["watch"]["exclude"])
+        new, skipped = core.dedupe(files, self.store)
+        for f in new:
+            self.store.add(f, self.settings.value())
+        for f, why in skipped:
+            core.log(f"Übersprungen: {f} – {why}")
+        msg = f"{len(new)} Auftrag/Aufträge hinzugefügt"
+        if skipped:
+            msg += f", {len(skipped)} Duplikat(e) übersprungen (Details im Protokoll)"
+        self.status.setText(msg)
+        if skipped and len(new) + len(skipped) > 1:
+            QMessageBox.information(self, "Duplikate übersprungen",
+                                    msg + ":\n\n" + "\n".join(f"• {Path(f).name}: {why}" for f, why in skipped[:25])
+                                    + ("\n…" if len(skipped) > 25 else ""))
         self._refresh()
 
     def _add_files(self):
@@ -318,7 +325,7 @@ class MainWindow(QMainWindow):
         self._add(fs)
 
     def _add_folder(self):
-        d = QFileDialog.getExistingDirectory(self, "Ordner mit STEP-Dateien")
+        d = QFileDialog.getExistingDirectory(self, "Ordner wählen – alle STEP/3MF/STL darin und in allen Unterordnern")
         if d:
             self._add([d])
 

@@ -63,6 +63,21 @@ def complete_chunks(path: str, n_chunks: int) -> set[int]:
     return ok
 
 
+def _replace(src: str, dst: str) -> None:
+    """Atomar ersetzen. Liest die Oberfläche die Datei gerade, sperrt Windows sie kurz
+    (WinError 5/32) -> kurz warten; klappt es nicht, wird dieses Bild einfach ausgelassen."""
+    for _ in range(5):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            time.sleep(0.15)
+    try:
+        os.remove(src)
+    except OSError:
+        pass
+
+
 class Live:
     def __init__(self, target: str, name: str, samples: int, exposure: float, res: tuple[int, int]):
         self.target, self.name, self.samples = target, name, max(1, samples)
@@ -164,10 +179,10 @@ class Live:
             out.open(tmp, spec)
             out.write_image(np.ascontiguousarray(rgb8[::-1]))   # EXR-Kacheln: y nach unten wie Bild
             out.close()
-            os.replace(tmp, self.target)
+            _replace(tmp, self.target)
         info = {"name": self.name, "percent": done, "state": state,
                 "elapsed": round(time.time() - self.t0, 1), "res": list(self.res), "time": time.time()}
         tmpj = self.target + ".json.tmp"
         with open(tmpj, "w", encoding="utf-8") as f:
             json.dump(info, f)
-        os.replace(tmpj, self.target + ".json")
+        _replace(tmpj, self.target + ".json")

@@ -5,8 +5,11 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import re
 import subprocess
 import sys
+import urllib.request
+import zipfile
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Qt, Signal
@@ -24,12 +27,61 @@ REPO = "aknodebugs/print-render"
 NOWIN = 0x08000000
 
 
+PY_URL = "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe"
+MINGIT_API = "https://api.github.com/repos/git-for-windows/git/releases/latest"
+BLENDER_ZIP = "blender-5.3.1-windows-x64.zip"           # getestete Version; portabel, ohne Adminrechte
+BLENDER_MIRRORS = ["https://download.blender.org/release/Blender5.3/",
+                   "https://mirrors.dotsrc.org/blender/release/Blender5.3/"]
+
+
 def find_python() -> str | None:
     for name in ("pythonw", "python"):
         p = shutil.which(name)
-        if p:
+        if p and "WindowsApps" not in p:                 # Store-Platzhalter ohne echtes Python
             return str(Path(p).with_name("python.exe"))
+    for b in sorted(Path(os.environ.get("LOCALAPPDATA", ""), "Programs", "Python").glob("Python3*/python.exe"),
+                    reverse=True):
+        return str(b)
     return None
+
+
+def find_blender(install_dir: Path | None = None) -> str | None:
+    if install_dir:
+        for b in sorted((install_dir / "_runtime").glob("blender*/blender.exe"), reverse=True):
+            return str(b)
+    found = []
+    for base in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("LOCALAPPDATA", "")):
+        if base:
+            for b in Path(base, "Blender Foundation").glob("Blender */blender.exe"):
+                m = re.search(r"Blender (\d+)\.(\d+)", str(b))
+                if m and int(m.group(1)) >= 5:
+                    found.append(((int(m.group(1)), int(m.group(2))), str(b)))
+    return max(found)[1] if found else None
+
+
+def download(url: str, dest: Path, log, progress=None):
+    log(f"Lade {url}")
+    req = urllib.request.Request(url, headers={"User-Agent": "print-render-setup"})
+    with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        done = 0
+        while chunk := r.read(1 << 20):
+            f.write(chunk)
+            done += len(chunk)
+            if progress and total:
+                progress(done / total)
+
+
+def winget(pkg: str, log) -> bool:
+    if not shutil.which("winget"):
+        return False
+    try:
+        run(["winget", "install", "-e", "--id", pkg, "--silent", "--accept-package-agreements",
+             "--accept-source-agreements"], log)
+        return True
+    except Exception as e:
+        log(f"winget {pkg}: {e}")
+        return False
 
 
 def run(cmd, log, cwd=None):
@@ -49,6 +101,7 @@ class Worker(QThread):
     def __init__(self, opt):
         super().__init__()
         self.o = opt
+        self.missing_blender = False
 
     def run(self):
         try:
@@ -57,20 +110,100 @@ class Worker(QThread):
         except Exception as e:
             self.done.emit(False, str(e))
 
+    # ---------------------------------------------------------------- Voraussetzungen
+    def _git(self, d: Path) -> str:
+        """Git aus dem PATH, sonst MinGit (portabel, ohne Adminrechte) nach <Programm>/_runtime/git."""
+        g = shutil.which("git")
+        if g:
+            return g
+        # Git für Windows (mit Anmeldung über den Browser für das private Repo) bevorzugen
+        self.step.emit(4, "Git installieren ...")
+        if winget("Git.Git", self.log.emit):
+            for c in (Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "cmd" / "git.exe",
+                      Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Git" / "cmd" / "git.exe"):
+                if c.is_file():
+                    return str(c)
+        rt = d.parent / (d.name + "_git")                     # vor dem Klonen: neben dem Zielordner
+        exe = rt / "cmd" / "git.exe"
+        if exe.is_file():
+            return str(exe)
+        self.step.emit(4, "Git laden (portabel) ...")
+        import json as _j
+        req = urllib.request.Request(MINGIT_API, headers={"User-Agent": "print-render-setup"})
+        rel = _j.loads(urllib.request.urlopen(req, timeout=30).read())
+        url = next(a["browser_download_url"] for a in rel["assets"]
+                   if re.fullmatch(r"MinGit-[\d.]+-64-bit\.zip", a["name"]))
+        rt.mkdir(parents=True, exist_ok=True)
+        z = rt / "mingit.zip"
+        download(url, z, self.log.emit)
+        with zipfile.ZipFile(z) as zf:
+            zf.extractall(rt)
+        z.unlink()
+        return str(exe)
+
+    def _python(self) -> str:
+        py = find_python()
+        if py:
+            return py
+        self.step.emit(8, "Python 3.12 installieren (nur für diesen Benutzer) ...")
+        tmp = Path(os.environ.get("TEMP", ".")) / "python-3.12-setup.exe"
+        download(PY_URL, tmp, self.log.emit)
+        run([str(tmp), "/quiet", "InstallAllUsers=0", "PrependPath=1", "Include_test=0", "Include_launcher=0"],
+            self.log.emit)
+        py = find_python()
+        if not py:
+            raise RuntimeError("Python konnte nicht installiert werden. Bitte Python 3.12 von python.org installieren.")
+        return py
+
+    def _blender(self, d: Path) -> str | None:
+        b = find_blender(d)
+        if b:
+            self.log.emit(f"Blender gefunden: {b}")
+            return b
+        self.step.emit(70, "Blender installieren (offizielles Paket, kann ein paar Minuten dauern) ...")
+        rt = d / "_runtime"
+        rt.mkdir(parents=True, exist_ok=True)
+        z = rt / BLENDER_ZIP
+        for m in BLENDER_MIRRORS:                       # erst portables Blender (ohne Adminrechte)
+            try:
+                download(m + BLENDER_ZIP, z, self.log.emit,
+                         lambda f: self.step.emit(70 + int(f * 12), f"Blender laden … {int(f * 100)} %"))
+                self.step.emit(83, "Blender entpacken ...")
+                with zipfile.ZipFile(z) as zf:
+                    zf.extractall(rt)
+                z.unlink()
+                break
+            except Exception as e:
+                self.log.emit(f"{m}: {e}")
+                z.unlink(missing_ok=True)
+        b = find_blender(d)
+        if not b:                                       # sonst offizielles Paket über winget
+            winget("BlenderFoundation.Blender", self.log.emit)
+            b = find_blender(d)
+        if not b:
+            self.log.emit("Blender konnte nicht automatisch installiert werden.")
+        return b
+
     def _install(self):
         o, log = self.o, self.log.emit
         d = Path(o["dir"])
-        if not shutil.which("git"):
-            raise RuntimeError("Git fehlt (https://git-scm.com). Bitte installieren und Setup erneut starten.")
-        py = find_python()
-        if not py:
-            raise RuntimeError("Python 3.12 fehlt (https://python.org).")
+        py = self._python()
+        git = self._git(d)
         self.step.emit(10, "Programm laden ...")
         if (d / ".git").exists():
-            run(["git", "-C", str(d), "pull", "--ff-only"], log)
+            run([git, "-C", str(d), "pull", "--ff-only"], log)
         else:
             d.parent.mkdir(parents=True, exist_ok=True)
-            run(["git", "clone", f"https://github.com/{REPO}.git", str(d)], log)
+            try:
+                run([git, "clone", f"https://github.com/{REPO}.git", str(d)], log)
+            except RuntimeError as e:
+                raise RuntimeError("Programm konnte nicht von GitHub geladen werden. Internet da? Einladung zum "
+                                   f"Repo {REPO} auf github.com angenommen und beim Klonen mit dem eigenen "
+                                   f"GitHub-Konto angemeldet?\n\n{e}")
+        side = d.parent / (d.name + "_git")
+        if side.exists() and not (d / "_runtime" / "git").exists():   # MinGit ins Programm verschieben
+            (d / "_runtime").mkdir(exist_ok=True)
+            shutil.move(str(side), str(d / "_runtime" / "git"))
         self.step.emit(45, "Bibliotheken pruefen ...")
         if subprocess.run([py, "-c", "import PySide6"], capture_output=True, creationflags=NOWIN).returncode:
             run([py, "-m", "pip", "install", "--quiet", "PySide6"], log)
@@ -82,12 +215,17 @@ class Worker(QThread):
                 shutil.copytree(src, assets)
             else:
                 run([py, str(d / "tools" / "fetch_assets.py")], log)
-        self.step.emit(85, "Einstellungen und Verknuepfungen ...")
+        self.step.emit(85, "Blender, Einstellungen und Verknuepfungen ...")
         cfgdir = Path(os.environ["LOCALAPPDATA"]) / "print-render"
         cfgdir.mkdir(parents=True, exist_ok=True)
         cf = cfgdir / "config.json"
         cfg = json.loads(cf.read_text(encoding="utf-8-sig")) if cf.exists() else {}
         cfg["output"] = o["output"]
+        blender = self._blender(d)
+        if blender:
+            cfg["blender"] = blender
+        else:
+            self.missing_blender = True
         cfg.setdefault("power", {})
         cfg.setdefault("render", {})["mood"] = o["mood"]
         cf.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -171,7 +309,8 @@ class Wizard(QWidget):
                        "• rendert deine STEP-/3MF-Dateien im Hintergrund mit Blender (Cycles)\n"
                        "• pausiert nur kurz, wenn du selbst GPU oder CPU stark nutzt\n"
                        "• startet mit Windows und aktualisiert sich bei jedem Start selbst\n\n"
-                       "Voraussetzungen: Blender, Git und Python 3.12 sind installiert.")
+                       "Fehlt etwas, holt der Assistent es selbst (ohne Adminrechte, nur Blender fragt evtl. nach):\n"
+                       "Python 3.12, Git (portabel) und Blender 5. Bereits installierte Versionen werden verwendet.")
         l.addStretch(1)
 
     def _pick(self, l, label, default, folder=True):
@@ -262,9 +401,13 @@ class Wizard(QWidget):
 
     def _done(self, ok, err):
         self.ok = ok
-        self.fin_label.setText("Fertig! print-render Studio ist installiert. Es läuft im Infobereich der Taskleiste "
-                               "weiter und rendert, sobald Aufträge da sind." if ok else
-                               f"Die Installation ist fehlgeschlagen:\n\n{err}")
+        txt = ("Fertig! print-render Studio ist installiert. Es läuft im Infobereich der Taskleiste "
+               "weiter und rendert, sobald Aufträge da sind." if ok else
+               f"Die Installation ist fehlgeschlagen:\n\n{err}")
+        if ok and getattr(self.w, "missing_blender", False):
+            txt += ("\n\nAchtung: Blender 5 wurde nicht gefunden und konnte nicht automatisch installiert werden. "
+                    "Bitte Blender von blender.org/download installieren – das Studio findet es danach von selbst.")
+        self.fin_label.setText(txt)
         self.c_launch.setVisible(ok)
         self._go(3)
 

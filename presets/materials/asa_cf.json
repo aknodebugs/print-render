@@ -1,48 +1,48 @@
 {
   "label": "ASA CF",
   "inherits": "generic_cf",
-  "notes": "ASA-CF nach echten Fotos des Nutzers (X1C): feines, gleichmaessiges Sandstrahl-/Pulverlack-Korn mit winzigen Glitzerpunkten, Schichtlinien kaum sichtbar, satiner Schimmer an streifenden Flaechen, anthrazit statt tiefschwarz.",
-  "roughness": 0.46,
+  "notes": "ASA-CF nach echten Fotos des Nutzers (X1C, 0.2 mm): dichtes, sandiges Mikrorelief (grain 0.12 mm) mit feinen hellen Faser-Glitzerpunkten, Schichtlinien nur bei Streiflicht leicht sichtbar (flache Bahnen: bead exponent 6, overlap 1.35), dunkles Anthrazit, satiner Schimmer, kein Staub.",
+  "roughness": 0.42,
   "ior": 1.53,
-  "specular": 0.34,
+  "specular": 0.4,
   "sheen": 0.08,
   "micro_bump": {
-    "strength": 0.35,
+    "strength": 0.05,
     "size_mm": 0.12,
-    "aspect": 4.0
+    "aspect": 2.0
   },
   "roughness_variation": 0.1,
   "sheen_roughness": 0.55,
   "colour": {
     "saturation": 0.08,
     "min_albedo": 0.02,
-    "value": 0.7
+    "value": 0.55
   },
   "fibres": {
-    "density": 0.02,
+    "density": 0.1,
     "size_mm": 0.02,
-    "aspect": 8.0,
-    "roughness": 0.3,
-    "specular": 0.5,
-    "brightness": 1.2
+    "aspect": 2.0,
+    "roughness": 0.25,
+    "specular": 0.8,
+    "brightness": 1.5
   },
   "grain": {
-    "size_mm": 0.1,
-    "strength": 0.6,
-    "height": 0.5
+    "size_mm": 0.12,
+    "strength": 0.75,
+    "height": 0.8
   },
   "bead": {
-    "exponent": 4.0,
-    "overlap": 1.05
+    "exponent": 6,
+    "overlap": 1.35
   },
   "layer_var": {
     "rough": 0.05,
     "albedo": 0.035,
-    "bump": 0.15
+    "bump": 0.05
   },
   "dust": {
-    "specks": 0.012,
+    "specks": 0.0,
     "speck_mm": 0.12,
-    "blotch": 0.05
+    "blotch": 0.03
   }
 }

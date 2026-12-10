@@ -6,9 +6,12 @@ Zustand liegt in ``%LOCALAPPDATA%\\print-render\\`` (config.json, jobs.json, stu
 from __future__ import annotations
 
 import fnmatch
+import hashlib
+import zipfile
 import json
 import re
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -29,9 +32,34 @@ LOG_FILE = DATA / "studio.log"
 
 BLENDER_CANDIDATES = [r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe",
                       r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"]
+RUNTIME = ROOT / "_runtime"               # vom Setup mitgebrachtes Blender/Git (ohne Adminrechte)
+
+
+def find_blender(configured: str | None = None) -> str | None:
+    """Blender suchen: Einstellung -> vom Setup geladenes Blender -> installierte Versionen (neueste zuerst)."""
+    if configured and Path(configured).is_file():
+        return configured
+    for b in sorted(RUNTIME.glob("blender*/blender.exe"), reverse=True):
+        return str(b)
+    found = []
+    for base in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("LOCALAPPDATA", "")):
+        if not base:
+            continue
+        for b in Path(base, "Blender Foundation").glob("Blender */blender.exe"):
+            m = re.search(r"Blender (\d+)\.(\d+)", str(b))
+            if m and int(m.group(1)) >= 5:
+                found.append(((int(m.group(1)), int(m.group(2))), str(b)))
+    return max(found)[1] if found else None
+
+
+def git_exe() -> str | None:
+    """Git aus dem PATH, sonst das vom Setup mitgebrachte MinGit."""
+    g = RUNTIME / "git" / "cmd" / "git.exe"
+    return shutil.which("git") or (str(g) if g.is_file() else None)
+
 
 DEFAULT_CONFIG = {
-    "blender": next((b for b in BLENDER_CANDIDATES if Path(b).is_file()), BLENDER_CANDIDATES[0]),
+    "blender": find_blender() or BLENDER_CANDIDATES[0],
     "output": str(ROOT / "output"),
     "autostart_initialized": False,       # beim allerersten Start wird der Windows-Autostart einmal eingeschaltet
     "update": {"check_on_start": True, "auto_install": True, "repo": "aknodebugs/print-render"},
@@ -47,7 +75,7 @@ DEFAULT_CONFIG = {
     "watch": {
         "enabled": False,
         "folders": [],
-        "patterns": ["*.step", "*.stp"],
+        "patterns": ["*.step", "*.stp", "*.3mf", "*.stl"],
         "exclude": ["#recycle", "kicad", "BoardLab-Bibliothek", "\\output\\", "_slice"],
         "min_age_minutes": 10,            # Datei erst rendern, wenn sie so lange unverändert ist
         "rerender_before": 0,             # Unix-Zeit: früher fertig gewordene Aufträge werden neu gerendert (neuer Look)
@@ -80,9 +108,16 @@ def _merge(base: dict, over: dict) -> dict:
 
 def load_config() -> dict:
     try:
-        return _merge(DEFAULT_CONFIG, json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig")))
+        return _migrate(_merge(DEFAULT_CONFIG, json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))))
     except Exception:
         return json.loads(json.dumps(DEFAULT_CONFIG))
+
+
+def _migrate(cfg: dict) -> dict:
+    w = cfg.get("watch", {})
+    if [p.lower() for p in w.get("patterns", [])] == ["*.step", "*.stp"]:
+        w["patterns"] = ["*.step", "*.stp", "*.3mf", "*.stl"]     # 3MF/STL gehören dazu
+    return cfg
 
 
 def save_config(cfg: dict) -> None:
@@ -119,6 +154,7 @@ class Job:
     video_t0: float = 0.0
     message: str = ""
     source_mtime: float = 0.0
+    content: str = ""                 # Inhalts-Fingerabdruck (Duplikaterkennung)
 
     @property
     def name(self) -> str:
@@ -146,7 +182,8 @@ class JobStore:
     def add(self, source: str, settings: dict, auto=False) -> Job:
         with self.lock:
             j = Job(str(source), dict(settings), auto=auto,
-                    source_mtime=Path(source).stat().st_mtime if Path(source).exists() else 0.0)
+                    source_mtime=Path(source).stat().st_mtime if Path(source).exists() else 0.0,
+                    content=fingerprint(str(source)))
             self.jobs.append(j)
             self.save()
             return j
@@ -162,14 +199,115 @@ class JobStore:
             return max(cands, key=lambda j: j.added) if cands else None
 
 
+# --------------------------------------------------------------------------- Duplikate
+
+CAD_EXT = (".3mf", ".step", ".stp", ".stl")
+_RANK = {".3mf": 0, ".step": 1, ".stp": 1, ".stl": 2}      # gleicher Name im selben Ordner: 3MF gewinnt
+_fp_cache: dict = {}
+
+
+def fingerprint(path: str) -> str:
+    """Inhalts-Fingerabdruck, der Exportdatum und Dateinamen ignoriert:
+    STEP ohne HEADER-Abschnitt, 3MF nur die Modell- und Slicedaten, sonst die ganzen Bytes."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ""
+    key = (os.path.normcase(path), st.st_mtime, st.st_size)
+    if key in _fp_cache:
+        return _fp_cache[key]
+    h = hashlib.sha1()
+    ext = Path(path).suffix.lower()
+    try:
+        if ext == ".3mf":
+            with zipfile.ZipFile(path) as z:
+                for n in sorted(z.namelist()):
+                    nl = n.lower()
+                    if nl.endswith(".model") or nl.endswith(".gcode"):
+                        h.update(n.encode())
+                        with z.open(n) as f:
+                            for chunk in iter(lambda: f.read(1 << 20), b""):
+                                h.update(chunk)
+        elif ext in (".step", ".stp"):
+            with open(path, "rb") as f:
+                data = f.read()
+            i = data.find(b"DATA;")
+            h.update(data[i:] if i >= 0 else data)
+        else:
+            with open(path, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+    except (OSError, zipfile.BadZipFile):
+        return ""
+    fp = {".stp": "step"}.get(ext, ext.lstrip(".")) + ":" + h.hexdigest()[:20]
+    _fp_cache[key] = fp
+    return fp
+
+
+def collect(paths, exclude=(), patterns=None) -> list[str]:
+    """Dateien und Ordner (rekursiv, alle Unterordner) -> CAD-Dateien, Ausnahmen beachtet."""
+    excl = [e.lower() for e in exclude]
+    out = []
+    for p in paths:
+        p = str(p)
+        if os.path.isfile(p):
+            out.append(p)
+            continue
+        for dirpath, dirnames, files in os.walk(p):
+            if any(e in dirpath.lower() + "\\" for e in excl):
+                dirnames[:] = []
+                continue
+            for fn in files:
+                ok = (any(fnmatch.fnmatch(fn.lower(), q) for q in patterns) if patterns
+                      else fn.lower().endswith(CAD_EXT))
+                if ok:
+                    out.append(os.path.join(dirpath, fn))
+    return out
+
+
+def dedupe(files: list[str], store: "JobStore") -> tuple[list[str], list[tuple[str, str]]]:
+    """-> (neu hinzuzufügen, [(Datei, Grund)] übersprungen).
+
+    Übersprungen wird: gleicher Inhalt schon in der Liste/Warteschlange (auch unter anderem Namen oder
+    in einem anderen Ordner), und STEP/STL neben einer gleichnamigen 3MF im selben Ordner."""
+    skipped = []
+    by_stem: dict = {}
+    for f in files:
+        k = (os.path.normcase(os.path.dirname(f)), Path(f).stem.lower().split(".")[0])
+        by_stem.setdefault(k, []).append(f)
+    keep = []
+    for group in by_stem.values():
+        group.sort(key=lambda f: _RANK.get(Path(f).suffix.lower(), 9))
+        keep.append(group[0])
+        for f in group[1:]:
+            skipped.append((f, f"gleichnamige {Path(group[0]).suffix.upper().lstrip('.')} im selben Ordner"))
+    with store.lock:
+        seen = {j.content: j for j in store.jobs if j.content and j.state not in ("fehler", "abgebrochen")}
+    out = []
+    for f in keep:
+        fp = fingerprint(f)
+        if fp and fp in seen:
+            other = seen[fp]
+            if os.path.normcase(other.source) != os.path.normcase(f):
+                skipped.append((f, f"gleicher Inhalt wie {Path(other.source).name}"))
+                continue
+        if fp:
+            seen[fp] = Job(f, {}, content=fp)
+        out.append(f)
+    return out, skipped
+
+
 # --------------------------------------------------------------------------- Ordnerüberwachung
+
+_skip_logged: set = set()
+
 
 def scan_folders(cfg: dict, store: JobStore) -> list[str]:
     """Neue oder geänderte CAD-Dateien in den überwachten Ordnern -> Aufträge."""
     w = cfg["watch"]
     if not w["enabled"]:
         return []
-    added = []
+    added, cands = [], []
     now = time.time()
     excl = [e.lower() for e in w["exclude"]]
     for folder in w["folders"]:
@@ -192,8 +330,15 @@ def scan_folders(cfg: dict, store: JobStore) -> list[str]:
                 stale = j is not None and j.state == "fertig" and j.finished < w.get("rerender_before", 0)
                 if j is not None and j.source_mtime >= mt and not stale:
                     continue
-                store.add(f, cfg["render"], auto=True)
-                added.append(f)
+                cands.append(f)
+    new, skipped = dedupe(cands, store)
+    for f in new:
+        store.add(f, cfg["render"], auto=True)
+        added.append(f)
+    for f, why in skipped:
+        if f not in _skip_logged:
+            _skip_logged.add(f)
+            log(f"Überwachung: übersprungen {Path(f).name} – {why}")
     if added:
         log(f"Überwachung: {len(added)} neue/geänderte Datei(en)")
     return added
@@ -435,6 +580,15 @@ class Runner(threading.Thread):
             self._stop.wait(2.0)
 
     def _start(self, job: Job):
+        b = find_blender(self.cfg.get("blender"))
+        if not b:
+            job.state, job.finished = "fehler", time.time()
+            job.message = ("FEHLER: Blender nicht gefunden. Setup erneut ausführen (lädt Blender automatisch) "
+                           "oder unter Render-Einstellungen den Pfad zu blender.exe angeben.")
+            log(job.message)
+            self.store.save()
+            return
+        self.cfg["blender"] = b
         cmd = render_command(self.cfg, job)
         log("Start: " + " ".join(cmd))
         env = dict(os.environ, PYTHONIOENCODING="utf-8", PRINTRENDER_LIVE=str(LIVE_FILE))

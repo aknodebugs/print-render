@@ -7,3 +7,4 @@ slice/
 *.log
 .claude/
 tools/dist/
+_runtime/
