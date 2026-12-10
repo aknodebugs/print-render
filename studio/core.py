@@ -43,6 +43,15 @@ def _data_dir() -> Path:
 
 DATA = _data_dir()
 LIVE_FILE = DATA / "live.png"              # Live-Vorschau des laufenden Renders (schreibt Blender, liest die Oberfläche)
+
+
+def live_image(base: Path, info: dict | None) -> Path | None:
+    """Aktuelles Live-Bild zu einer Live-JSON. Blender schreibt reihum live.0/1/2.png und nennt die
+    aktuelle Datei in "file"; ohne "file" (noch kein Bild) gibt es keins – nie ein altes zeigen."""
+    if not info or not info.get("file"):
+        return None
+    p = base.with_name(info["file"])
+    return p if p.is_file() else None
 CONFIG_FILE = DATA / "config.json"
 JOBS_FILE = DATA / "jobs.json"
 LOG_FILE = DATA / "studio.log"

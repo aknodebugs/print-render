@@ -79,8 +79,8 @@ class JobEditor(QFrame):
         self.view.message = "Datei hineinziehen" if quick else "Auftrag in der Tabelle anklicken"
         self.view.changed.connect(self._view_changed)
         mv.addWidget(self.view, 1)
-        self.status = QLabel("Ziehen: Kamera kreisen · rechts ziehen: Teil drehen · Mausrad: Abstand · "
-                             "Mitte/Strg ziehen: Ausschnitt")
+        self.status = QLabel("Links ziehen: Kamera kreisen · rechts ziehen: verschieben · Mausrad: Abstand · "
+                             "Umschalt + links: Teil drehen")
         self.status.setObjectName("muted")
         self.status.setWordWrap(True)
         mv.addWidget(self.status)

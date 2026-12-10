@@ -108,10 +108,8 @@ class Live:
     def __enter__(self):
         import bpy
         self.tempdir = bpy.app.tempdir
-        try:                                    # Bild des vorigen Renders nicht als "live" stehen lassen
-            os.remove(self.target)
-        except OSError:
-            pass
+        self._seq = 0
+        self._file = None                       # noch kein Bild: die Oberfläche zeigt nichts Altes
         self._write(None, 0, 0, "startet")
         self.th.start()
         return self
@@ -200,15 +198,29 @@ class Live:
 
     def _write(self, rgb8, done, _total, state):
         if rgb8 is not None:
+            # Reihum in drei Dateien schreiben (live.0.png, live.1.png, ...) und im JSON vermerken, welche
+            # aktuell ist. Nie eine Datei ersetzen, die die Oberfläche vielleicht gerade liest: Windows
+            # verweigert das (WinError 5) – vorher blieb das Live-Bild dann ganz weg.
             import OpenImageIO as oiio
-            tmp = self.target + ".tmp.png"
-            out = oiio.ImageOutput.create(tmp)
-            spec = oiio.ImageSpec(rgb8.shape[1], rgb8.shape[0], 3, "uint8")
-            out.open(tmp, spec)
-            out.write_image(np.ascontiguousarray(rgb8[::-1]))   # EXR-Kacheln: y nach unten wie Bild
-            out.close()
-            _replace(tmp, self.target)
-        info = {"name": self.name, "percent": done, "state": state,
+            base, ext = os.path.splitext(self.target)
+            for _ in range(3):
+                self._seq = (getattr(self, "_seq", 0) + 1) % 3
+                fn = f"{base}.{self._seq}{ext}"
+                tmp = fn + ".tmp.png"
+                try:
+                    out = oiio.ImageOutput.create(tmp)
+                    out.open(tmp, oiio.ImageSpec(rgb8.shape[1], rgb8.shape[0], 3, "uint8"))
+                    out.write_image(np.ascontiguousarray(rgb8[::-1]))   # EXR-Kacheln: y nach unten wie Bild
+                    out.close()
+                    os.replace(tmp, fn)
+                    self._file = os.path.basename(fn)
+                    break
+                except OSError:                 # gerade gelesen/gesperrt: nächste Datei nehmen
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+        info = {"name": self.name, "percent": done, "state": state, "file": getattr(self, "_file", None),
                 "elapsed": round(time.time() - self.t0, 1), "res": list(self.res), "time": time.time()}
         if self.frames:
             info.update(frame=self.frame, frames=self.frames,

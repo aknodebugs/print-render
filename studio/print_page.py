@@ -51,7 +51,7 @@ class PrintDirectionPage(QWidget):
         left.addWidget(self.view, 1)
         hint = QLabel("So liegt das Teil auf der Druckplatte. Das bestimmt Schichtlinien, Stützmaterial und "
                       "Festigkeit – nicht, wie es auf den Fotos liegt (das regeln die Anordnungen bzw. "
-                      "„Eigene Ansicht“). Linke Maustaste: Ansicht drehen, mittlere Maustaste (oder Strg + links): "
+                      "„Eigene Ansicht“). Linke Maustaste: Ansicht drehen, rechte oder mittlere Maustaste: "
                       "verschieben, Mausrad: Zoom.")
         hint.setWordWrap(True)
         hint.setObjectName("pagesub")

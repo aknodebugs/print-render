@@ -2,8 +2,8 @@
 Kamera kreist wie in CAD. Der Bildausschnitt wird genau wie in Blender berechnet
 (scene.fit_camera + Objektivverschiebung), damit das Probebild dasselbe zeigt.
 
-Maus: links ziehen = Kamera kreisen, rechts ziehen (oder Umschalt + links) = Teil auf dem Tisch drehen,
-Rad = näher/weiter.
+Maus: links ziehen = Kamera kreisen, rechts/mittlere Taste (oder Strg + links) = Ausschnitt verschieben,
+Umschalt + links = Teil auf dem Tisch drehen, Rad = näher/weiter.
 """
 from __future__ import annotations
 
@@ -300,9 +300,9 @@ class Viewer3D(QOpenGLWidget):
     # ------------------------------------------------------------------ Maus
     def mousePressEvent(self, e):
         mod = e.modifiers()
-        if e.button() == Qt.MiddleButton or (e.button() == Qt.LeftButton and mod & Qt.ControlModifier):
+        if e.button() in (Qt.MiddleButton, Qt.RightButton) or (e.button() == Qt.LeftButton and mod & Qt.ControlModifier):
             kind = "pan"
-        elif e.button() == Qt.RightButton or (e.button() == Qt.LeftButton and mod & Qt.ShiftModifier):
+        elif e.button() == Qt.LeftButton and mod & Qt.ShiftModifier:
             kind = "yaw" if self.allow_yaw else "orbit"
         else:
             kind = "orbit"

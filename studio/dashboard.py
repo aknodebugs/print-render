@@ -392,12 +392,8 @@ class Dashboard(QWidget):
 
     @staticmethod
     def _live_fresh(info) -> bool:
-        """Live-Bild gehört zum aktuellen Render (nicht ein stehengebliebenes vom vorigen)."""
-        try:
-            m = core.LIVE_FILE.stat().st_mtime
-        except OSError:
-            return False
-        return m >= info.get("time", 0) - info.get("elapsed", 0.0) - 2.0
+        """Es gibt schon ein Live-Bild des laufenden Renders (sonst bleibt das letzte fertige Bild stehen)."""
+        return core.live_image(core.LIVE_FILE, info) is not None
 
     def open_big(self):
         if self.big is None:
@@ -410,7 +406,8 @@ class Dashboard(QWidget):
             self.big.img.fit = True
             lay.addWidget(self.big.img)
         lv = self._live(self.win.runner.job)
-        self.big.img.load(str(core.LIVE_FILE) if lv and self._live_fresh(lv) else self.hero_img.path, force=True)
+        li = core.live_image(core.LIVE_FILE, lv)
+        self.big.img.load(str(li) if li else self.hero_img.path, force=True)
         self.big.setWindowTitle("Vorschau")
         self.big.show()
         self.big.raise_()
@@ -496,11 +493,11 @@ class Dashboard(QWidget):
         fresh = bool(live) and self._live_fresh(live)
         if live:
             if fresh:
-                self.hero_img.load(str(core.LIVE_FILE), force=True)
+                self.hero_img.load(str(core.live_image(core.LIVE_FILE, live)), force=True)
             fr = f"  ·  Frame {live.get('frame', 0)}/{live['frames']}" if live.get("frames") else ""
             self.why.setText(f"LIVE  ·  {live.get('name', '')}{fr}")
             if self.big and self.big.isVisible() and fresh:
-                self.big.img.load(str(core.LIVE_FILE), force=True)
+                self.big.img.load(str(core.live_image(core.LIVE_FILE, live)), force=True)
                 self.big.setWindowTitle(f"Live – {live.get('name', '')} – {live.get('percent', 0)} %")
         if imgs:
             if not fresh:

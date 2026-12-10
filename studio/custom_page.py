@@ -41,9 +41,8 @@ class CustomViewPage(QWidget):
         self.view = Viewer3D()
         self.view.message = "Auftrag wählen und „Lagen berechnen“ klicken"
         left.addWidget(self.view, 3)
-        hint = QLabel("Linke Maustaste ziehen: Kamera kreisen  ·  rechte Maustaste (oder Umschalt + links): "
-                      "Teil auf dem Tisch drehen  ·  mittlere Maustaste (oder Strg + links): Ausschnitt "
-                      "verschieben  ·  Mausrad: näher / weiter. Das Teil liegt immer so, wie es "
+        hint = QLabel("Linke Maustaste ziehen: Kamera kreisen  ·  rechte oder mittlere Maustaste: Ausschnitt "
+                      "verschieben  ·  Umschalt + links (oder ⟲ ⟳): Teil auf dem Tisch drehen  ·  Mausrad: näher / weiter. Das Teil liegt immer so, wie es "
                       "die Physik berechnet hat – es kann nicht schweben oder im Tisch stecken.")
         hint.setWordWrap(True)
         hint.setObjectName("pagesub")
@@ -176,7 +175,7 @@ class CustomViewPage(QWidget):
         self.proc.readyReadStandardOutput.connect(self._read)
         self.proc.finished.connect(lambda code, _s: (self._busy(False), self._live_stop(), done(code)))
         self._busy(True)
-        for f in (LIVE, LIVE.with_name(LIVE.name + ".json")):
+        for f in [LIVE.with_name(LIVE.name + ".json")] + list(LIVE.parent.glob(LIVE.stem + ".*" + LIVE.suffix)):
             f.unlink(missing_ok=True)
         self._live_mtime = 0.0
         self._t_start = __import__("time").time()
@@ -211,13 +210,14 @@ class CustomViewPage(QWidget):
                 txt = (f"{info.get('name', '')}  ·  {pct} % der Kacheln fertig  ·  {el:.0f} s"
                        + (f"  ·  noch ca. {left:.0f} s" if left is not None else ""))
             self.prog_text.setText(txt)
+        li = core.live_image(LIVE, info)
         try:
-            m = LIVE.stat().st_mtime
+            m = li.stat().st_mtime if li else 0.0
         except OSError:
             m = 0.0
         if m and m != self._live_mtime:
             self._live_mtime = m
-            pm = QPixmap(str(LIVE))
+            pm = QPixmap(str(li))
             if not pm.isNull():
                 self.probe.setPixmap(pm.scaled(self.probe.width(), self.probe.height(), Qt.KeepAspectRatio,
                                                Qt.SmoothTransformation))
