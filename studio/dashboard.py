@@ -466,7 +466,8 @@ class Dashboard(QWidget):
         with self.win.store.lock:
             jobs = list(self.win.store.jobs)
         seen = set()
-        for j in reversed(jobs[-12:]):
+        # zuletzt gestartete zuerst (Vorrang-Aufträge stehen vorn in der Liste, nicht hinten)
+        for j in sorted(jobs, key=lambda j: j.started or 0, reverse=True)[:16]:
             d = core.output_dir_for(cfg, j)
             if d in seen or not d.is_dir():
                 continue
