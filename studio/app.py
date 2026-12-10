@@ -790,11 +790,16 @@ class MainWindow(QMainWindow):
         self.gallery.setResizeMode(QListWidget.Adjust)
         self.gallery.setSpacing(8)
         self.gallery.itemDoubleClicked.connect(lambda it: os.startfile(it.data(Qt.UserRole)))
+        from .thumbs import ThumbLoader
+        self.thumbs = ThumbLoader()
+        self.thumbs.ready.connect(self._thumb_ready)
         v.addWidget(QLabel("Neueste Bilder (Doppelklick öffnet). Auswahl in „Aufträge“ zeigt nur diesen Auftrag."))
         v.addWidget(self.gallery)
         return w
 
     def _fill_gallery(self):
+        """Liste sofort zeigen, Vorschaubilder im Hintergrund nachladen (zwischengespeichert).
+        Früher wurden bis zu 60 4K-PNGs vom NAS im Fenster-Thread geladen: ~8 s eingefroren."""
         self.gallery.clear()
         sel = self._selected()
         root = core.output_dir_for(self.cfg, sel[0]) if sel else Path(self.cfg["output"])
@@ -802,11 +807,18 @@ class MainWindow(QMainWindow):
             return
         files = sorted((f for f in root.rglob("*.png") if "contact" not in f.name and "check" not in f.parts),
                        key=lambda f: f.stat().st_mtime, reverse=True)[:60]
+        blank = QPixmap(320, 180)
+        blank.fill(QColor(theme.SURFACE))
         for f in files:
-            pm = QPixmap(str(f)).scaled(320, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            it = QListWidgetItem(QIcon(pm), f"{f.parent.parent.name}\n{f.parent.name}/{f.name}")
+            it = QListWidgetItem(QIcon(blank), f"{f.parent.parent.name}\n{f.parent.name}/{f.name}")
             it.setData(Qt.UserRole, str(f))
             self.gallery.addItem(it)
+        self._thumb_gen = self.thumbs.start(files)
+
+    def _thumb_ready(self, gen, i, img):
+        if gen != getattr(self, "_thumb_gen", -1) or i >= self.gallery.count():
+            return
+        self.gallery.item(i).setIcon(QIcon(QPixmap.fromImage(img)))
 
     def _log_tab(self):
         self.logview = QPlainTextEdit()
