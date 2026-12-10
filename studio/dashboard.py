@@ -474,7 +474,7 @@ class Dashboard(QWidget):
             seen.add(d)
             try:
                 for sub in d.iterdir():
-                    if sub.is_dir() and sub.name != "slice" and "_alt" not in sub.name:   # Archivordner (…_v1_alt) nicht zeigen
+                    if sub.is_dir() and sub.name != "slice" and "_alt" not in sub.name and not sub.name.startswith("alt_"):   # Archivordner (…_v1_alt) nicht zeigen
                         for f in sub.glob("*.png"):
                             if "_9x16" not in f.name and not f.name.lower().startswith(("sheet", "contact", "uebersicht", "overview")):
                                 found.append((f.stat().st_mtime, str(f)))
@@ -515,14 +515,17 @@ class Dashboard(QWidget):
             colour, text = theme.INFO, "Wartet"
         else:
             colour, text = theme.MUTED, "Bereit"
-        self.dot.setStyleSheet(f"color: {colour}; font-size: 20px;")
-        self.state.setText(text)
-        self.file.setText(job.name if job else (f"{waiting} Auftrag/Aufträge in der Warteschlange" if waiting
-                                               else "Keine offenen Aufträge"))
-        self.msg.setText((self.phase_text(job) or job.message if job else "") or "Lege STEP-Dateien in einen überwachten Ordner "
-                         "oder ziehe sie in dieses Fenster.")
-        self.why.setText(r.status.split(": ", 1)[-1] if ":" in r.status else r.status)
-        self._progress(job)
+        vp = getattr(w, "vprev", None)
+        if not (vp and not job):        # sonst gehört die Statuskarte der Video-Vorschau (kein Hin und Her = kein Flackern)
+            self.dot.setStyleSheet(f"color: {colour}; font-size: 20px;")
+            self.state.setText(text)
+            self.file.setText(job.name if job else (f"{waiting} Auftrag/Aufträge in der Warteschlange" if waiting
+                                                   else "Keine offenen Aufträge"))
+            self.msg.setText((self.phase_text(job) or job.message if job else "") or "Lege STEP-Dateien in einen "
+                             "überwachten Ordner oder ziehe sie in dieses Fenster.")
+            self._progress(job)
+        if not vp:
+            self.why.setText(r.status.split(": ", 1)[-1] if ":" in r.status else r.status)
         self.b_pause.setText("Fortsetzen" if r.user_paused else "Pause")
         self.b_stop.setEnabled(job is not None)
         self.s_queue.set(str(waiting), "wartend")
@@ -558,7 +561,9 @@ class Dashboard(QWidget):
             else:
                 prog, eta = None, v.get("label", "")
             if not job:                         # nichts anderes läuft: Statuskarte gehört der Vorschau
-                self.dot.setStyleSheet(f"color: {theme.OK}; font-size: 20px;")
+                css = f"color: {theme.OK}; font-size: 20px;"
+                if self.dot.styleSheet() != css:
+                    self.dot.setStyleSheet(css)
                 self.state.setText("Video-Vorschau" if not v.get("done") else "Video-Vorschau fertig")
                 self.file.setText(v.get("name", ""))
                 self.msg.setText(v.get("label", "") + f"  ·  {v.get('fps', 15)} Bilder/s, klein und grob – "

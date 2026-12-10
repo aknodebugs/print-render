@@ -132,6 +132,18 @@ class JobEditor(QFrame):
         self.fmt.addItems(["16:9", "9:16"])
         self.fmt.currentTextChanged.connect(lambda t: self.view.set_params(fmt=t))
         side.addWidget(self.fmt)
+        side.addWidget(self._label("Filament (nur dieser Auftrag)"))
+        from .filament import FilamentPicker
+        self.filament = FilamentPicker(vertical=True)
+        self.filament.setToolTip("Material und Farbe für diesen Auftrag – ändert auch das Slicen (Bambu-Profil)")
+        self._fil_timer = QTimer(self, singleShot=True, interval=700)
+        self._fil_timer.timeout.connect(self._filament_changed)
+        self.filament.changed.connect(lambda: None if self._loading else self._fil_timer.start())
+        side.addWidget(self.filament)
+        self.b_print = QPushButton("Druckrichtung ändern …")
+        self.b_print.setToolTip("Wie das Teil gedruckt wird (Schichtrichtung, Stützen) – öffnet die Seite Druckrichtung")
+        self.b_print.clicked.connect(self._open_print_dir)
+        side.addWidget(self.b_print)
         side.addSpacing(6)
         self.b_vprev = QPushButton("Video-Vorschau (schnell)")
         self.b_vprev.setToolTip("Die Kamerafahrt klein und grob rendern (960 px, 15 Bilder/s, wenige Samples) – "
@@ -165,6 +177,8 @@ class JobEditor(QFrame):
         for b in self.what.buttons():
             b.setEnabled(on)
         self.layout_box.setEnabled(on)
+        self.filament.setEnabled(on)
+        self.b_print.setEnabled(on)
         self.b_vprev.setEnabled(on or bool(self.vproc))
         if self.quick:
             self.b_now.setEnabled(on)
@@ -204,6 +218,7 @@ class JobEditor(QFrame):
         self.title.setText(j.name)
         self._enable(True)
         self._loading = True
+        self.filament.set_value(j.settings.get("filament") or "")
         w = j.settings.get("what") if self.quick else core.render_what(j.settings)
         b = next(b for b in self.what.buttons() if b.property("what") == (w if w in core.WHAT else "alles"))
         b.setChecked(True)
@@ -217,6 +232,38 @@ class JobEditor(QFrame):
             self.view.message = "3D-Vorschau wird vorbereitet …"
             self.view.update()
             self._compute(j)
+
+    def reload(self):
+        """Auftrag neu laden (z. B. nach geänderter Druckrichtung oder Filament: neue Lagen berechnen)."""
+        j, self.job = self.job, None
+        self.set_job(j)
+
+    def _filament_changed(self):
+        j = self.job
+        if not j:
+            return
+        v = self.filament.value()
+        if v == (j.settings.get("filament") or ""):
+            return
+        if v:
+            j.settings["filament"] = v
+        else:
+            j.settings.pop("filament", None)
+        j.settings.pop("material", None)             # Filament legt das Material fest
+        core.log(f"Filament für {j.name}: {v or 'aus der Datei'}")
+        if not self.quick and j.state in ("fertig", "abgebrochen", "fehler"):
+            self.status.setText("Filament geändert – mit „Erneut“ wird der Auftrag damit gerendert.")
+        self._store()
+        self.reload()
+
+    def _open_print_dir(self):
+        j = self.job
+        if not j:
+            return
+        pp = self.win.print_page
+        pp.extra_job = None if any(x is j for x in self.win.store.jobs) else j
+        self.win._goto(self.win.page_titles.index("Druckrichtung"))
+        pp.refresh_jobs(j)
 
     def _store(self):
         """Änderungen am Auftrag speichern (nur wenn er in der Warteschlange steht)."""

@@ -806,7 +806,10 @@ class MainWindow(QMainWindow):
         root = core.output_dir_for(self.cfg, sel[0]) if sel else Path(self.cfg["output"])
         if not root.exists():
             return
-        files = sorted((f for f in root.rglob("*.png") if "contact" not in f.name and "check" not in f.parts),
+        def archived(f):     # alte Stände (…_v1_alt, alt_…): nicht in der Galerie
+            return any(p.endswith("_alt") or p.startswith("alt_") or "_alt_" in p for p in f.relative_to(root).parts[:-1])
+        files = sorted((f for f in root.rglob("*.png") if "contact" not in f.name and "check" not in f.parts
+                        and not archived(f)),
                        key=lambda f: f.stat().st_mtime, reverse=True)[:60]
         blank = QPixmap(320, 180)
         blank.fill(QColor(theme.SURFACE))

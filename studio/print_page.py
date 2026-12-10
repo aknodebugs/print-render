@@ -116,8 +116,12 @@ class PrintDirectionPage(QWidget):
         root.addWidget(holder)
 
     # ------------------------------------------------------------------ Aufträge
+    extra_job = None          # Datei aus "Schnell ansehen" (noch nicht in der Warteschlange)
+
     def job(self):
         jid = self.job_box.currentData()
+        if self.extra_job is not None and self.extra_job.id == jid:
+            return self.extra_job
         with self.win.store.lock:
             return next((j for j in self.win.store.jobs if j.id == jid), None)
 
@@ -127,6 +131,8 @@ class PrintDirectionPage(QWidget):
             jobs = [j for j in self.win.store.jobs]
         self.job_box.blockSignals(True)
         self.job_box.clear()
+        if self.extra_job is not None:
+            self.job_box.addItem(f"{self.extra_job.name}  (Schnell ansehen)", self.extra_job.id)
         for j in reversed(jobs):
             self.job_box.addItem(j.name, j.id)
         if cur:
@@ -274,6 +280,15 @@ class PrintDirectionPage(QWidget):
         if rots == old:
             self.status.setText("Keine Änderung.")
             return
+        if j is self.extra_job:                       # nur angesehen, noch kein Auftrag: nichts zu archivieren
+            if rots:
+                j.settings["print_rot"] = rots
+            else:
+                j.settings.pop("print_rot", None)
+            self._editors_reload(j)
+            self._show_status()
+            self.status.setText(self.status.text() + " Zurück zur Übersicht – die Vorschau wird neu berechnet.")
+            return
         out = core.output_dir_for(self.win.cfg, j)
         imgs = [x for x in out.rglob("*") if x.suffix.lower() in (".png", ".mp4")] if out.is_dir() else []
         if imgs:
@@ -302,7 +317,13 @@ class PrintDirectionPage(QWidget):
             j.message = "Druckrichtung geändert – wird neu geslict und gerendert"
             self.win.store.save()
         self._show_status()
+        self._editors_reload(j)
         self.status.setText(self.status.text() + " Der Auftrag wird neu geslict und gerendert.")
+
+    def _editors_reload(self, j):
+        for ed in (getattr(self.win.dashboard, "quick", None), getattr(self.win, "job_editor", None)):
+            if ed is not None and ed.job is j:
+                ed.reload()
 
     def _apply(self):
         if self.mesh is not None:

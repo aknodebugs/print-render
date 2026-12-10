@@ -60,15 +60,16 @@ def _library() -> dict:
 class FilamentPicker(QWidget):
     changed = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, vertical: bool = False):
         super().__init__(parent)
         self.lib = _library()
-        lay = QHBoxLayout(self)
+        from PySide6.QtWidgets import QVBoxLayout
+        lay = QVBoxLayout(self) if vertical else QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.line = QComboBox()
-        self.line.setMinimumWidth(220)
+        self.line.setMinimumWidth(0 if vertical else 220)
         self.colour = QComboBox()
-        self.colour.setMinimumWidth(230)
+        self.colour.setMinimumWidth(0 if vertical else 230)
         self.colour.setMaxVisibleItems(20)          # Klick öffnet die Liste; Tippen springt zur Farbe
         self.custom = QPushButton("Eigene Farbe …")
         lay.addWidget(self.line, 3)
