@@ -2,6 +2,7 @@
   "label": "Gaming (RGB)",
   "notes": "Dunkles Zimmer, schwarz gebeizter Holztisch (Teil liegt direkt auf der Platte, Maserung und Gebrauchsspuren sichtbar), LED-Streifen an der Wand. Hauptlicht seitlich wie eine Schreibtischlampe (klarer Schlagschatten), wenig Fuell- und Umgebungslicht. Pink/Lila-Kantenlicht setzt farbige Reflexe aufs Teil. Farben mit --accent aenderbar.",
   "lens_mm": 50,
+  "zoom_mm": [28, 75],
   "exposure": -0.35,
   "look": "AgX - Medium High Contrast",
   "dof": {
@@ -126,14 +127,14 @@
   "variation": {
     "azimuth_deg": 12.0,
     "elevation_deg": 6.0,
-    "lens": 0.12,
+    "lens": 0.45,
     "margin": 0.1,
     "exposure_ev": 0.3,
     "light_deg": 22.0,
     "light_gain": 0.25,
     "hue_deg": 16.0,
     "warmth": 0.12,
-    "fstop": 1.0
+    "fstop": 2.0
   },
   "part_lights": [
     {

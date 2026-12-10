@@ -72,7 +72,7 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
                   bump=1.0, rotate_deg=0.0, size_m: float | None = None, antitile: bool = False,
                   grime: float = 0.0, micro: float = 1.0, dust: float = 0.0,
                   coat: float = 0.0, coat_roughness: float = 0.18, rough_range=(0.22, 0.62),
-                  displace: float = 0.0, displace_fade=None):
+                  displace: float = 0.0, displace_fade=None, detail_fade=None):
     """Material aus Scan-Texturen (Farbe, Rauheit, Normal), Projektion über Objektkoordinaten
     in echter Grösse. tint: lineare RGB-Multiplikation (z. B. Wand umfärben).
     antitile: zweite, gedrehte und verschobene Abtastung, per Rauschen eingeblendet -> keine sichtbare
@@ -191,7 +191,8 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         col = dk.outputs[2]
     micro_h = None
     near = None
-    if displace_fade:
+    nfade = detail_fade or displace_fade          # Nahdetail (Albedo/Glanz) – weit draussen, im Unscharfen
+    if nfade:
         # 1 rund ums Teil, nach aussen weich 0: Nahdetail (Poren, Maserung, Staub, Relief) nur dort,
         # in der Ferne bleibt der ruhige Scan – sonst wirkt die glänzende Fläche fleckig
         ntc = nt.nodes.new("ShaderNodeTexCoord")
@@ -205,8 +206,8 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         nt.links.new(ncx.outputs[0], nln.inputs[0])
         nfr = nt.nodes.new("ShaderNodeMapRange")
         nfr.interpolation_type = "SMOOTHSTEP"
-        nfr.inputs["From Min"].default_value = displace_fade[0]
-        nfr.inputs["From Max"].default_value = displace_fade[1]
+        nfr.inputs["From Min"].default_value = nfade[0]
+        nfr.inputs["From Max"].default_value = nfade[1]
         nfr.inputs["To Min"].default_value = 1.0
         nfr.inputs["To Max"].default_value = 0.0
         nt.links.new(nln.outputs["Value"], nfr.inputs["Value"])
@@ -224,8 +225,8 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
     if micro > 0:
         size = size_m or TEXTURE_SIZE_M.get(tex_id, 1.0)
         axis = GRAIN_AXIS.get(tex_id)
-        if axis:                         # Holz: Poren als lange, schmale Rillen (~8 mm x 0,25 mm)
-            along, across = size / 0.008, size / 0.00025
+        if axis:                         # Holz: Poren als kurze, feine Rillen (~2 mm x 0,15 mm), dicht
+            along, across = size / 0.0025, size / 0.00015
             sc = (along, across, across) if axis == "u" else (across, along, across)
         else:                            # Wand, Leder, Beton: feines, gleichmässiges Korn
             sc = (size / 0.0004,) * 3
@@ -239,16 +240,16 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         fn.inputs["Roughness"].default_value = 0.6
         nt.links.new(ms.outputs["Vector"], fn.inputs["Vector"])
         pv = nt.nodes.new("ShaderNodeTexVoronoi")        # Poren / Vertiefungen
-        pv.inputs["Scale"].default_value = 0.35
+        pv.inputs["Scale"].default_value = 0.9 if axis else 0.35
         nt.links.new(ms.outputs["Vector"], pv.inputs["Vector"])
         pr = nt.nodes.new("ShaderNodeMapRange")
-        pr.inputs["From Min"].default_value = 0.10 if axis else 0.12
-        pr.inputs["From Max"].default_value = 0.06 if axis else 0.0     # Holz: Poren mit scharfem Rand
+        pr.inputs["From Min"].default_value = 0.16 if axis else 0.12
+        pr.inputs["From Max"].default_value = 0.04 if axis else 0.0     # Holz: Poren mit weichem Rand
         nt.links.new(pv.outputs["Distance"], pr.inputs["Value"])
         hsum = nt.nodes.new("ShaderNodeMath")
         hsum.operation = "MULTIPLY_ADD"
         nt.links.new(pr.outputs["Result"], hsum.inputs[0])
-        hsum.inputs[1].default_value = -0.8
+        hsum.inputs[1].default_value = -0.5 if axis else -0.8
         nt.links.new(fn.outputs["Fac"], hsum.inputs[2])
         micro_h = hsum.outputs[0]
         if axis:

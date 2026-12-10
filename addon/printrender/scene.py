@@ -403,6 +403,8 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                 full = view.kind == "full"
                 v_view = _varied_view(view, var) if full else view
                 lens = mood["lens_mm"] * (1 + var["lens"]) if full else mood["lens_mm"]
+                if full and mood.get("zoom_mm"):            # echtes Zoomobjektiv, z. B. 28–75 mm
+                    lens = min(max(lens, mood["zoom_mm"][0]), mood["zoom_mm"][1])
                 margin = mood.get("frame_margin", 1.2) * (1 + var["margin"]) if full else mood.get("frame_margin", 1.2)
                 if full:
                     # wie beim Fotografen: kleine Teile eng, grosse mit mehr Raum (Kamera weiter hinten,

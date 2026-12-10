@@ -303,6 +303,7 @@ SCAN_DESKS = {
     "walnut": ("dark_wood", (0.72, 0.66, 0.64), 1.5, 90),
     "light": ("kitchen_wood", None, 1.3, 0),
     "black": ("dark_wood", (0.13, 0.12, 0.12), 1.2, 90),   # schwarz gebeizt, Maserung bleibt sichtbar
+    "black_fine": ("kitchen_wood", (0.05, 0.045, 0.048), 1.2, 0),   # schwarz gebeizt, feiner Scan (0,6 m)
     "workbench": ("plywood", (0.7, 0.66, 0.62), 1.1, 0),   # Multiplex-Werkbankplatte, benutzt
 }
 
@@ -518,8 +519,9 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
                                     micro=cfg.get("micro", 1.0), coat=cfg.get("coat", 0.0),
                                     coat_roughness=cfg.get("coat_roughness", 0.18),
                                     rough_range=tuple(cfg.get("rough_range", (0.22, 0.62))),
-                                    displace=cfg.get("displace_m", 0.00012),
-                                    displace_fade=(radius * 2.5 + 0.03, radius * 6.0 + 0.12))
+                                    displace=cfg.get("displace_m", 0.0),
+                                    displace_fade=(radius * 2.5 + 0.03, radius * 6.0 + 0.12),
+                                    detail_fade=(radius * 8.0 + 0.25, radius * 20.0 + 0.8))
     if desk is None and kind in LAMINATES:
         desk = laminate_material(kind, fade=(radius * 2.5 + 0.03, radius * 6.0 + 0.12))
     desk = desk or wood_material(kind)
