@@ -399,9 +399,8 @@ class Dashboard(QWidget):
             return self._jl
         self._jl_key, self._jl = key, None
         try:
-            d = core.output_dir_for(self.win.cfg, job)
-            best = max(((f.stat().st_mtime, f) for sub in d.iterdir() if sub.is_dir() and sub.name != "slice"
-                        for f in sub.glob("*.png")), default=None)
+            d = core.image_dir_for(self.win.cfg, job)        # nur der aktuelle Ordner, keine Archive (_alt)
+            best = max(((f.stat().st_mtime, f) for f in d.glob("*.png")), default=None) if d.is_dir() else None
             if best:
                 self._jl = str(best[1])
         except OSError:
@@ -447,7 +446,7 @@ class Dashboard(QWidget):
             seen.add(d)
             try:
                 for sub in d.iterdir():
-                    if sub.is_dir() and sub.name != "slice" and "_v1_alt" not in sub.name:
+                    if sub.is_dir() and sub.name != "slice" and "_alt" not in sub.name:   # Archivordner (…_v1_alt) nicht zeigen
                         for f in sub.glob("*.png"):
                             if "_9x16" not in f.name and not f.name.lower().startswith(("sheet", "contact", "uebersicht", "overview")):
                                 found.append((f.stat().st_mtime, str(f)))

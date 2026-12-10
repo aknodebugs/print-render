@@ -872,3 +872,11 @@ class Runner(threading.Thread):
 
 def output_dir_for(cfg: dict, job: Job) -> Path:
     return Path(cfg["output"]) / Path(job.source).name.split(".")[0]
+
+
+def image_dir_for(cfg: dict, job: Job) -> Path:
+    """Ordner, in den der Render dieses Auftrags schreibt (wie render.py: <Teil>/<Mood>-<Material/Filament>)."""
+    import re
+    s = job.settings
+    tag = s.get("material") or re.sub(r"[^a-z0-9]+", "_", (s.get("filament") or "").lower()).strip("_")
+    return output_dir_for(cfg, job) / (s.get("mood", "") + (f"-{tag}" if tag else ""))
