@@ -104,6 +104,9 @@ class ImageCard(QLabel):
             img = QImage(path)
             if not img.isNull():
                 self._pm = QPixmap.fromImage(img.scaledToWidth(min(img.width(), 1600), Qt.SmoothTransformation))
+                # stark verschwommene Kopie für die Ränder (winzig verkleinern, beim Zeichnen weich vergrössern)
+                self._bg = QPixmap.fromImage(img.scaledToWidth(24, Qt.SmoothTransformation)
+                                             .scaledToWidth(240, Qt.SmoothTransformation))
         self.update()
 
     def paintEvent(self, _):
@@ -119,9 +122,20 @@ class ImageCard(QLabel):
             p.setPen(QColor(theme.MUTED))
             p.drawText(r, Qt.AlignCenter, "Noch kein Bild")
         else:
-            f = min if getattr(self, "fit", False) else max
-            s = f(r.width() / self._pm.width(), r.height() / self._pm.height())
-            w, h = self._pm.width() * s, self._pm.height() * s
+            pw, ph = self._pm.width(), self._pm.height()
+            fit = getattr(self, "fit", False)
+            if fit:
+                # ganzes Bild zeigen; die freien Ränder füllt das Bild selbst, groß und abgedunkelt
+                # (so ändert sich beim Skalieren des Fensters nie der Bildausschnitt)
+                c = max(r.width() / pw, r.height() / ph)
+                cw, ch = pw * c, ph * c
+                bg = getattr(self, "_bg", None) or self._pm
+                p.setOpacity(0.45)
+                p.drawPixmap(QRectF(r.center().x() - cw / 2, r.center().y() - ch / 2, cw, ch), bg,
+                             QRectF(bg.rect()))
+                p.setOpacity(1.0)
+            s = (min if fit else max)(r.width() / pw, r.height() / ph)
+            w, h = pw * s, ph * s
             p.drawPixmap(QRectF(r.center().x() - w / 2, r.center().y() - h / 2, w, h), self._pm,
                          QRectF(self._pm.rect()))
         p.end()
@@ -230,6 +244,7 @@ class Dashboard(QWidget):
         lw.setLayout(left)
         lw.setMinimumWidth(380)
         self.hero_img = ImageCard(300)
+        self.hero_img.fit = True
         self.hero_img.clicked = self.open_big
         self.hero_img.setCursor(Qt.PointingHandCursor)
         self.hero_img.setToolTip("Klicken: groß anzeigen (während des Renderns live)")
