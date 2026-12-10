@@ -7,7 +7,7 @@ from collections import deque
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy,
                                QVBoxLayout, QWidget)
 
@@ -195,20 +195,29 @@ class Dashboard(QWidget):
         left.addWidget(self.eta)
         left.addWidget(self.why, alignment=Qt.AlignLeft)
         left.addStretch(1)
-        btns = QHBoxLayout()
+        btns = QGridLayout()                             # 2 x 2: passt auch in schmale Fenster
+        btns.setHorizontalSpacing(10)
+        btns.setVerticalSpacing(8)
         self.b_pause = QPushButton("Pause")
         self.b_pause.clicked.connect(win._toggle_pause)
         self.b_now = QPushButton("Jetzt rendern")
         self.b_now.setObjectName("primary")
         self.b_now.clicked.connect(win._force)
-        self.b_add = QPushButton("Datei hinzufügen …")
+        self.b_add = QPushButton("+ Datei …")
+        self.b_add.setToolTip("STEP/3MF/STL-Dateien hinzufügen")
         self.b_add.clicked.connect(win._add_files)
-        self.b_folder = QPushButton("Ordner hinzufügen …")
+        self.b_folder = QPushButton("+ Ordner …")
         self.b_folder.setToolTip("Alle STEP/3MF/STL im Ordner und allen Unterordnern rendern; Duplikate werden übersprungen")
         self.b_folder.clicked.connect(win._add_folder)
-        for b in (self.b_now, self.b_pause, self.b_add, self.b_folder):
-            btns.addWidget(b)
-        btns.addStretch(1)
+        for i, b in enumerate((self.b_now, self.b_pause, self.b_add, self.b_folder)):
+            # nie schmaler als die Beschriftung
+            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            f = QFont(b.font())
+            f.setBold(True)                              # fett ist am breitesten (Hauptknopf)
+            texts = ["Pause", "Fortsetzen"] if b is self.b_pause else [b.text()]
+            w = max(QFontMetrics(f).horizontalAdvance(t) for t in texts)
+            b.setMinimumWidth(w + 2 * 16 + 18)           # Stylesheet-Innenabstand 16 px je Seite
+            btns.addWidget(b, i // 2, i % 2)
         left.addLayout(btns)
         lw = QWidget()
         lw.setLayout(left)
