@@ -356,7 +356,7 @@ def main() -> int:
 
 if __name__ == "__main__":
     code = main()
-    if not IN_BLENDER:
+    if not IN_BLENDER or code:
         sys.exit(code)
     elif code:
         # im Hintergrundmodus Fehlercode an die Shell weitergeben

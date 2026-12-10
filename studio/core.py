@@ -117,6 +117,10 @@ def _migrate(cfg: dict) -> dict:
     w = cfg.get("watch", {})
     if [p.lower() for p in w.get("patterns", [])] == ["*.step", "*.stp"]:
         w["patterns"] = ["*.step", "*.stp", "*.3mf", "*.stl"]     # 3MF/STL gehören dazu
+    out = cfg.get("output", "")
+    if out.startswith("\\") and not out.startswith("\\\\"):
+        # Netzwerkpfad mit verlorenem Backslash: Windows schreibt sonst nach C:\NAS...\ statt aufs NAS
+        cfg["output"] = "\\" + out
     return cfg
 
 
@@ -435,7 +439,8 @@ class PowerGate:
 
 def render_command(cfg: dict, job: Job) -> list[str]:
     s = job.settings
-    cmd = [cfg["blender"], "-b", "--factory-startup", "-P", str(RENDER_PY), "--",
+    # --python-exit-code: ein Python-Fehler im Skript beendet Blender mit 1 statt 0 (sonst "fertig" ohne Bilder)
+    cmd = [cfg["blender"], "-b", "--factory-startup", "--python-exit-code", "1", "-P", str(RENDER_PY), "--",
            "--input", job.source, "--output", cfg["output"], "--skip-existing",
            "--mood", s["mood"], "--layouts", s["layouts"], "--views", s["views"],
            "--format", s["format"], "--quality", s["quality"], "--bed", s["bed"],

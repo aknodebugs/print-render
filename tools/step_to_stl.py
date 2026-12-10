@@ -37,9 +37,7 @@ def convert(src: str, dst: str, deflection: float = 0.005, angle: float = 0.05) 
     shape = r.OneShape()
     # relative=False: Sehnenfehler absolut in mm; fein genug, dass Rundungen im G-Code rund bleiben
     BRepMesh_IncrementalMesh(shape, deflection, False, angle, True)
-    w = StlAPI_Writer()
-    w.ASCIIMode = False
-    if not w.Write(shape, dst):
+    if not _write(shape, dst):
         print("FEHLER: STL konnte nicht geschrieben werden", file=sys.stderr)
         return 3
     return 0
@@ -79,9 +77,7 @@ def split(src: str, out_dir: str, deflection: float = 0.005, angle: float = 0.05
             name = f"{name}_{used[name]}"
         BRepMesh_IncrementalMesh(solid, deflection, False, angle, True)
         f = out / f"{name}.stl"
-        w = StlAPI_Writer()
-        w.ASCIIMode = False
-        if not w.Write(solid, str(f)):
+        if not _write(solid, f):
             print(f"FEHLER: {f} nicht geschrieben", file=sys.stderr)
             return 3
         parts.append({"name": name, "file": f.name, "kind": "hardware" if HARDWARE.search(name) else "print"})
@@ -89,6 +85,27 @@ def split(src: str, out_dir: str, deflection: float = 0.005, angle: float = 0.05
                                                   ensure_ascii=False), encoding="utf-8")
     print(f"{len(parts)} Körper: " + ", ".join(f"{p['name']} ({p['kind']})" for p in parts))
     return 0
+
+
+def _write(shape, dst) -> bool:
+    """STL schreiben. OpenCASCADE verstümmelt Umlaute im Pfad (Volumenkörper -> VolumenkÃ¶rper),
+    daher erst in eine ASCII-Datei im Temp-Ordner, dann mit Python an den richtigen Namen verschieben."""
+    import os
+    import shutil
+    import tempfile
+    from OCP.StlAPI import StlAPI_Writer
+    fd, tmp = tempfile.mkstemp(suffix=".stl", prefix="step2stl_")
+    os.close(fd)
+    try:
+        w = StlAPI_Writer()
+        w.ASCIIMode = False
+        if not w.Write(shape, tmp) or os.path.getsize(tmp) == 0:
+            return False
+        shutil.move(tmp, str(dst))
+        return True
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 if __name__ == "__main__":
