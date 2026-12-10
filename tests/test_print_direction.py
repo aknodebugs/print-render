@@ -1,0 +1,36 @@
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "addon"))
+sys.path.insert(0, str(ROOT))
+from printrender.assembly import orientation_candidates, orientation_score  # noqa: E402
+
+
+def _box(w, d, h):
+    v = np.array([[x, y, z] for x in (0, w) for y in (0, d) for z in (0, h)], float)
+    q = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    tri = []
+    for a, b, c, d_ in q:
+        tri += [v[[a, b, c]], v[[a, c, d_]]]
+    return np.array(tri)
+
+
+def test_candidates_auto_first_and_flat_on_largest_face():
+    tri = _box(100, 50, 10)          # flache Platte
+    c = orientation_candidates(tri)
+    assert c[0]["auto"]
+    sc = orientation_score(tri, np.array(c[0]["rot"]))
+    assert abs(sc["height"] - 10) < 1e-6           # liegt flach
+    assert len({tuple(np.round(np.array(x["rot"])[2], 3)) for x in c}) == len(c)   # keine Doppelten
+
+
+def test_render_command_passes_print_rot():
+    from studio import core
+    cfg = dict(core.DEFAULT_CONFIG, blender="blender", output="out")
+    s = dict(core.DEFAULT_CONFIG["render"], print_rot={"*": np.eye(3).tolist()})
+    cmd = core.render_command(cfg, core.Job("a.stl", s))
+    assert json.loads(cmd[cmd.index("--print-rot") + 1])["*"][2][2] == 1

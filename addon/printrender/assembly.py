@@ -189,11 +189,8 @@ def orientation_score(tri: np.ndarray, R: np.ndarray, overhang_deg: float = 45.0
             "cost": over - 0.25 * contact + 2.0 * h}
 
 
-def print_orientation(tri: np.ndarray, top: int = 24) -> tuple[np.ndarray, dict]:
-    """Drucklage wie ein erfahrener Drucker sie wählt: so wenig Stützmaterial wie möglich, satte
-    Auflage auf der Platte, nicht unnötig hoch. Kandidaten: die Lage aus dem CAD, die sechs
-    Achsrichtungen und die grössten ebenen Flächen. Ist die CAD-Lage (fast) gleich gut, bleibt sie –
-    Konstrukteure legen Druckteile meist schon richtig hin."""
+def _scored_candidates(tri: np.ndarray, top: int = 24):
+    """[(score, R, d)], Index 0 = Lage aus dem CAD; Gesamtfläche."""
     t = tri.reshape(-1, 3, 3)
     n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
     area = np.linalg.norm(n, axis=1) / 2
@@ -204,22 +201,57 @@ def print_orientation(tri: np.ndarray, top: int = 24) -> tuple[np.ndarray, dict]
     sums = np.bincount(inv.ravel(), weights=area)
     cands = [np.array(d, float) for d in ((0, 0, -1), (0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))]
     cands += [uniq[g] / np.linalg.norm(uniq[g]) for g in np.argsort(-sums)[:top]]
-    scored = []
-    for d in cands:
-        R = _rot_down(d)
-        scored.append((orientation_score(tri, R), R))
+    scored = [(orientation_score(tri, _rot_down(d)), _rot_down(d), d) for d in cands]
+    return scored, float(area.sum())
+
+
+def print_orientation(tri: np.ndarray, top: int = 24) -> tuple[np.ndarray, dict]:
+    """Drucklage wie ein erfahrener Drucker sie wählt: so wenig Stützmaterial wie möglich, satte
+    Auflage auf der Platte, nicht unnötig hoch. Kandidaten: die Lage aus dem CAD, die sechs
+    Achsrichtungen und die grössten ebenen Flächen. Ist die CAD-Lage (fast) gleich gut, bleibt sie –
+    Konstrukteure legen Druckteile meist schon richtig hin."""
+    scored, total = _scored_candidates(tri, top)
     cad = scored[0]
     best = min(scored, key=lambda x: x[0]["cost"])
-    total = float(area.sum())
     if cad[0]["cost"] <= best[0]["cost"] + 0.03 * total:
         best = cad
     return best[1], best[0]
 
 
-def oriented_copy(stl: Path, dst: Path, log=print) -> Path:
-    """STL in der gewählten Drucklage, mittig auf der Platte (Eckpunkt-Reihenfolge bleibt)."""
+def orientation_candidates(tri: np.ndarray, n: int = 6) -> list[dict]:
+    """Sinnvolle Druckrichtungen zur Auswahl, beste zuerst; "auto" = die automatische Wahl."""
+    scored, _ = _scored_candidates(tri)
+    R_auto, _ = print_orientation(tri)
+    out, seen = [], []
+    for sc, R, d in sorted(scored, key=lambda x: x[0]["cost"]):
+        d = d / np.linalg.norm(d)
+        if any(float(d @ e) > 0.995 for e in seen):
+            continue
+        seen.append(d)
+        out.append({"rot": R.round(9).tolist(), "overhang_cm2": round(sc["overhang"] / 100, 1),
+                    "contact_cm2": round(sc["contact"] / 100, 1), "height_mm": round(sc["height"], 1),
+                    "auto": bool(np.allclose(R, R_auto, atol=1e-6)),
+                    "cad": bool(np.allclose(d, scored[0][2] / np.linalg.norm(scored[0][2]), atol=1e-6))})
+    if not any(c["auto"] for c in out):              # automatische Wahl immer anbieten
+        sc = orientation_score(tri, R_auto)
+        out.insert(0, {"rot": R_auto.round(9).tolist(), "overhang_cm2": round(sc["overhang"] / 100, 1),
+                       "contact_cm2": round(sc["contact"] / 100, 1), "height_mm": round(sc["height"], 1),
+                       "auto": True, "cad": False})
+    auto = [c for c in out if c["auto"]]
+    rest = [c for c in out if not c["auto"]]
+    return (auto + rest)[:n]
+
+
+def oriented_copy(stl: Path, dst: Path, log=print, R=None) -> Path:
+    """STL in der gewählten Drucklage (R: vom Nutzer gewählt, sonst automatisch), mittig auf der
+    Platte (Eckpunkt-Reihenfolge bleibt)."""
     v = read_stl(stl)
-    R, sc = print_orientation(v)
+    if R is None:
+        R, sc = print_orientation(v)
+    else:
+        R = np.asarray(R, float)
+        sc = orientation_score(v, R)
+        log("Drucklage vom Nutzer gewählt")
     w = v @ R.T
     lo, hi = w.min(0), w.max(0)
     w += np.array([128 - (lo[0] + hi[0]) / 2, 128 - (lo[1] + hi[1]) / 2, -lo[2]])
@@ -252,7 +284,8 @@ def laid_flat_copy(stl: Path, dst: Path) -> Path:
 # --------------------------------------------------------------------------- Ablauf
 
 def slice_assembly(src: Path, s: SliceSettings, out_dir: Path, log=print, workers: int = 3,
-                   manifest: dict | None = None, settings_key: str | None = None) -> Path:
+                   manifest: dict | None = None, settings_key: str | None = None,
+                   rots: dict | None = None) -> Path:
     """STEP-Baugruppe zerlegen und slicen; Rückgabe: Pfad der ``assembly.json``."""
     parts_dir = out_dir / "parts"
     m = manifest or split_step(src, parts_dir, log)
@@ -262,9 +295,10 @@ def slice_assembly(src: Path, s: SliceSettings, out_dir: Path, log=print, worker
         stl = parts_dir / p["file"]
         plog = lambda msg: log(f"  [{p['name']}] {msg}")       # noqa: E731
         dst = out_dir / "parts" / p["name"]
-        if s.orient:
-            # eigene Drucklage (Bambus --orient legt z. B. offene Kästen auf die Seite)
-            src_stl = oriented_copy(stl, parts_dir / f"{p['name']}__druck.stl", log=plog)
+        R = (rots or {}).get(p["name"], (rots or {}).get("*") if len(printed) == 1 else None)
+        if s.orient or R is not None:
+            # eigene Drucklage (Bambus --orient legt z. B. offene Kästen auf die Seite) oder vom Nutzer gewählt
+            src_stl = oriented_copy(stl, parts_dir / f"{p['name']}__druck.stl", log=plog, R=R)
         else:
             src_stl = stl
         g = slice_model(src_stl, replace(s, orient=False), dst, log=plog)

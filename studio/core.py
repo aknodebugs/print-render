@@ -505,6 +505,8 @@ def render_command(cfg: dict, job: Job, source: str | None = None) -> list[str]:
     for kv in (s.get("extra") or "").split():
         cmd += ["--set", kv]
     cmd += ["--distances", s.get("distances") or "normal", "--distance-var", str(s.get("distance_var", 15))]
+    if s.get("print_rot"):
+        cmd += ["--print-rot", json.dumps(s["print_rot"], separators=(",", ":"))]
     if s.get("custom_views"):
         cmd += ["--custom-views", json.dumps(s["custom_views"], separators=(",", ":"))]
     return cmd

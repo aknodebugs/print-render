@@ -206,6 +206,8 @@ class MainWindow(QMainWindow):
         self.dashboard = Dashboard(self)
         pages = [("Übersicht", "Status und letzte Bilder", self.dashboard),
                  ("Aufträge", "Warteschlange und Dateien", self._jobs_tab()),
+                 ("Druckrichtung", "Wie das Teil gedruckt wird – unabhängig davon, wie es auf den Fotos liegt",
+                  self._print_tab()),
                  ("Eigene Ansicht", "Lage und Kamera wie in CAD wählen – das Teil liegt immer physikalisch "
                   "richtig auf dem Tisch", self._custom_tab()),
                  ("Render-Einstellungen", "Qualität, Looks, Formate", self._settings_tab()),
@@ -292,6 +294,9 @@ class MainWindow(QMainWindow):
             b.setChecked(k == i)
         if self.page_titles[i] == "Galerie":
             self._fill_gallery()
+        if self.page_titles[i] == "Druckrichtung":
+            sel = self._selected() if hasattr(self, "table") else []
+            self.print_page.refresh_jobs(sel[0] if sel else None)
         if self.page_titles[i] == "Eigene Ansicht":
             sel = self._selected() if hasattr(self, "table") else []
             if sel:
@@ -329,6 +334,11 @@ class MainWindow(QMainWindow):
                 self.pause_btn = b
         v.addLayout(h)
         return w
+
+    def _print_tab(self):
+        from .print_page import PrintDirectionPage
+        self.print_page = PrintDirectionPage(self)
+        return self.print_page
 
     def _custom_tab(self):
         from .custom_page import CustomViewPage

@@ -69,6 +69,10 @@ def _args():
     sl.add_argument("--set", action="append", default=[], metavar="KEY=WERT",
                     help="beliebige Bambu-Einstellung, z. B. --set seam_position=back --set ironing_type=top")
     sl.add_argument("--no-orient", action="store_true", help="Lage aus der Datei übernehmen, nicht automatisch ausrichten")
+    sl.add_argument("--print-rot", default="",
+                    help='gewählte Druckrichtung je Teil als JSON {"Teilname" oder "*": 3x3-Drehmatrix}')
+    sl.add_argument("--orient-candidates", default="", metavar="ORDNER",
+                    help="nur sinnvolle Druckrichtungen berechnen (für die Studio-Vorschau), nicht slicen")
     sl.add_argument("--single", action="store_true",
                     help="STEP mit mehreren Körpern als ein Teil behandeln (keine Baugruppe)")
     sl.add_argument("--reslice", action="store_true", help="auch eine bereits geslicte 3MF neu slicen")
@@ -325,7 +329,11 @@ def _ensure_sliced(a) -> int:
     stem = src.name.split(".")[0]
     work = (Path(a.output) / stem / "slice").resolve()
     from printrender import assembly
+    rots = json.loads(a.print_rot) if a.print_rot else {}
     key = repr(st) + f"|orient{assembly.ORIENT_VERSION}"
+    if rots:
+        import hashlib
+        key += "|rot" + hashlib.md5(json.dumps(rots, sort_keys=True).encode()).hexdigest()[:10]
     try:
         if src.suffix.lower() in (".step", ".stp") and not a.single:
             done = work / "assembly.json"
@@ -338,7 +346,7 @@ def _ensure_sliced(a) -> int:
             man = assembly.split_step(src, work / "parts")
             if len(man["parts"]) > 1:
                 step(f"Baugruppe slicen ({len(man['parts'])} Teile, Bambu Studio)")
-                a.input = str(assembly.slice_assembly(src, st, work, manifest=man, settings_key=key))
+                a.input = str(assembly.slice_assembly(src, st, work, manifest=man, settings_key=key, rots=rots))
                 return 0
         cached = work / f"{stem}.gcode.3mf"
         info_f = work / "_slice" / "slice_info.json"
@@ -348,15 +356,16 @@ def _ensure_sliced(a) -> int:
             print(f"Bereits geslict: {cached}")
             a.input = str(cached)
             return 0
-        if st.orient and src.suffix.lower() in (".step", ".stp", ".stl"):
+        if (st.orient or rots) and src.suffix.lower() in (".step", ".stp", ".stl"):
             # Einzelteil: gleiche Drucklagen-Wahl wie bei Baugruppen
             stl = src
             if src.suffix.lower() != ".stl":
                 step("STEP-Datei in Einzelteile zerlegen")
                 man = assembly.split_step(src, work / "parts")
                 stl = work / "parts" / man["parts"][0]["file"]
-            step("Drucklage bestimmen (wie in Bambu Studio hinlegen)")
-            src = assembly.oriented_copy(stl, work / f"{stem}__druck.stl")
+            R = rots.get("*") or rots.get(stem) or (next(iter(rots.values())) if rots else None)
+            step("Drucklage bestimmen (wie in Bambu Studio hinlegen)" if R is None else "Gewählte Drucklage anwenden")
+            src = assembly.oriented_copy(stl, work / f"{stem}__druck.stl", R=R)
             st = replace(st, orient=False)
         step("Slicen mit Bambu Studio")
         g = slicer.slice_model(src, st, work, settings_key=key)
@@ -369,6 +378,45 @@ def _ensure_sliced(a) -> int:
     return 0
 
 
+def _orient_candidates(a) -> int:
+    """Sinnvolle Druckrichtungen je Druckteil + vereinfachtes Netz für die Vorschau im Studio."""
+    import numpy as np
+
+    from printrender import assembly, custom, slicer
+    src = Path(a.input)
+    out = Path(a.orient_candidates)
+    out.mkdir(parents=True, exist_ok=True)
+    meta = {"source": str(src), "fixed": False, "parts": []}
+    if not slicer.needs_slicing(src) or src.suffix.lower() == ".3mf":
+        meta["fixed"] = True                       # 3MF: Lage steht in der Datei
+        (out / "candidates.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+        print("Druckrichtung ist durch die Datei vorgegeben.")
+        return 0
+    stem = src.name.split(".")[0]
+    work = (Path(a.output) / stem / "slice").resolve()
+    if src.suffix.lower() == ".stl":
+        parts = [(stem, src)]
+    else:
+        step("STEP-Datei in Einzelteile zerlegen")
+        man = assembly.split_step(src, work / "parts")
+        parts = [(p["name"], work / "parts" / p["file"]) for p in man["parts"] if p["kind"] == "print"]
+    for i, (name, stl) in enumerate(parts):
+        step(f"Druckrichtungen bewerten: {name}", 100 * i / max(len(parts), 1))
+        tri = assembly.read_stl(stl)
+        cands = assembly.orientation_candidates(tri)
+        v = tri.reshape(-1, 3).astype(np.float64)
+        f = np.arange(len(v)).reshape(-1, 3)
+        size = float(np.linalg.norm(v.max(0) - v.min(0)))
+        v2, f2 = custom.cluster_decimate(v, f, size / 160.0)
+        fn = f"part_{i}.npz"
+        np.savez_compressed(out / fn, verts=v2 * 0.001, faces=f2)      # Meter, wie im Viewer
+        meta["parts"].append({"name": name if len(parts) > 1 else "*", "label": name, "mesh": fn,
+                              "candidates": cands})
+        print(f"{name}: {len(cands)} Druckrichtungen")
+    (out / "candidates.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
+    return 0
+
+
 def main() -> int:
     a = _args()
     if a.list_filaments:
@@ -377,6 +425,8 @@ def main() -> int:
     if not a.input:
         print("FEHLER: --input fehlt.", file=sys.stderr)
         return 2
+    if a.orient_candidates:
+        return _orient_candidates(a)
     rc = _ensure_sliced(a)
     if rc:
         return rc
