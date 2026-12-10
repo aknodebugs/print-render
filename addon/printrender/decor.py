@@ -513,7 +513,7 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
     scan = SCAN_DESKS.get(kind)
     desk = None
     if scan:
-        desk = assets.scan_material(scan[0], f"desk_{kind}", tint=scan[1], roughness_scale=scan[2],
+        desk = assets.scan_material(scan[0], f"desk_{kind}", tint=tuple(cfg["tint"]) if cfg.get("tint") else scan[1], roughness_scale=scan[2],
                                     rotate_deg=scan[3], antitile=cfg.get("antitile", True),
                                     grime=cfg.get("grime", 0.0), dust=cfg.get("dust", 1.0),
                                     micro=cfg.get("micro", 1.0), coat=cfg.get("coat", 0.0),
