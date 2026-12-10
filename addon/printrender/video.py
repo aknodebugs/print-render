@@ -21,7 +21,7 @@ from .scene import _corners, build_mood, clear_rig
 
 VIDEO_QUALITY = {
     "preview": {"long_edge": 960, "samples": 64, "noise": 0.05},
-    "final": {"long_edge": 1920, "samples": 512, "noise": 0.02},
+    "final": {"long_edge": 3840, "samples": 256, "noise": 0.02},     # 4K; OptiX-Entrauschen
 }
 
 
@@ -70,8 +70,8 @@ def _set_video_output(sc, path: Path, fps: int):
 
 
 def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_file: Path,
-                     seconds: float = 8.0, fps: int = 30, elevation: float = 18.0,
-                     push_in: float = 0.15, start_azimuth: float = -35.0,
+                     seconds: float = 12.0, fps: int = 30, elevation: float = 18.0,
+                     push_in: float = 0.0, start_azimuth: float = -35.0, arc_deg: float = 80.0,
                      samples: int | None = None, log=print, distance_var: float = 0.0,
                      distances: str = "normal") -> Path | None:
     sc = bpy.context.scene
@@ -90,17 +90,16 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     aspect = res[0] / res[1]
     lens = mood["lens_mm"]
     dist = _orbit_distance(lo, hi, elevation, lens, aspect)
-    # Abstand: Stufen aus --distances; mehrere Stufen = Kamera fährt im Lauf der Runde von weit nach nah
-    # und zurück. Dazu je Video ein zufälliger Grundabstand (reproduzierbar über den Dateinamen).
+    # Abstand: fest während des ganzen Videos (kein Zoom); je Video ein zufälliger Grundabstand
+    # (reproduzierbar über den Dateinamen). Nur mit push_in > 0 fährt die Kamera heran.
     import zlib
 
     import numpy as np
 
     from .scene import DISTANCES
-    facs = [DISTANCES[d.strip()] for d in distances.split(",") if d.strip() in DISTANCES] or [1.0]
     rnd = 1 + distance_var * np.random.default_rng(zlib.crc32(out_file.name.encode("utf-8"))).uniform(-1, 1)
-    far = max(facs) * rnd
-    near = min(facs) * rnd * (1 - push_in)
+    far = DISTANCES["normal"] * rnd
+    near = far * (1 - push_in)
     near, far = max(0.9, near), max(0.9, far)        # Teil bleibt immer ganz im Bild
     log(f"Video-Abstand: {far:.2f}× -> {near:.2f}× des Grundabstands")
 
@@ -108,9 +107,10 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     pivot = bpy.data.objects.new("orbit_pivot", None)
     sc.collection.objects.link(pivot)
     pivot.location = (target.x, target.y, 0.0)
+    # Raum und Teil stehen still, nur die Kamera fährt (wie ein Kameramann um den Tisch).
+    # Die Rückwand steht hinter der Mitte des Kamerabogens.
     rig = build_mood(mood, lo, hi)
-    rig.parent = pivot
-    rig.location = (0, 0, 0)
+    rig.rotation_euler = (0, 0, math.radians(start_azimuth))
     focus = bpy.data.objects.new("orbit_focus", None)
     sc.collection.objects.link(focus)
     focus.location = target
@@ -139,11 +139,11 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
 
     n = max(2, round(seconds * fps))
     sc.frame_start, sc.frame_end = 1, n
-    # Kreisbahn: Pivot dreht linear 360°; Frame n+1 wäre wieder Frame 1 -> nahtlose Schleife
-    pivot.rotation_euler = (0, 0, math.radians(start_azimuth))
+    # Kamerabogen um das ruhende Teil, sanft anfahren und abbremsen (Bezier-Kurve)
+    pivot.rotation_euler = (0, 0, math.radians(start_azimuth - arc_deg / 2))
     pivot.keyframe_insert("rotation_euler", index=2, frame=1)
-    pivot.rotation_euler = (0, 0, math.radians(start_azimuth) + math.tau)
-    pivot.keyframe_insert("rotation_euler", index=2, frame=n + 1)
+    pivot.rotation_euler = (0, 0, math.radians(start_azimuth + arc_deg / 2))
+    pivot.keyframe_insert("rotation_euler", index=2, frame=n)
     # Heranfahren: Abstand per Kosinus (Anfang/Ende gleich -> Schleife bleibt nahtlos)
     z_off = target.z
     for k in range(9):
@@ -153,7 +153,8 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
         cam.keyframe_insert("location", frame=f)
     for fc in _fcurves(pivot):
         for kp in fc.keyframe_points:
-            kp.interpolation = "LINEAR"
+            kp.interpolation = "BEZIER"
+            kp.handle_left_type = kp.handle_right_type = "AUTO_CLAMPED"
 
     bb.configure_cycles(samples or VIDEO_QUALITY[quality]["samples"], VIDEO_QUALITY[quality]["noise"])
     sc.render.resolution_x, sc.render.resolution_y = res

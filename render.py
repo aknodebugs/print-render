@@ -123,9 +123,10 @@ def _args():
                     help="mit --video: danach auch die Standbilder rendern (Studio: ein Auftrag = Bilder + Kamerafahrt)")
     ap.add_argument("--video-layout", default="stable",
                     help="Anordnung im Video (Standard: stable = sicher hingelegt, nichts balanciert)")
-    ap.add_argument("--seconds", type=float, default=8.0, help="Videolänge in Sekunden (eine Umdrehung)")
+    ap.add_argument("--seconds", type=float, default=12.0, help="Videolänge in Sekunden")
+    ap.add_argument("--arc", type=float, default=80.0, help="Kamerabogen in Grad (Kamera fährt, Teil steht)")
     ap.add_argument("--fps", type=int, default=30)
-    ap.add_argument("--push-in", type=float, default=0.12, help="Heranfahren zur Clipmitte (0 = aus)")
+    ap.add_argument("--push-in", type=float, default=0.0, help="Heranfahren während des Videos (0 = kein Zoom)")
     return ap.parse_args(_script_args())
 
 
@@ -281,13 +282,13 @@ def _render_scene(a, name, root, stats, res) -> int:
             layout = parse_layouts(a.video_layout)[0]
             for fmt in formats:
                 suffix = "" if fmt == "16:9" else "_" + fmt.replace(":", "x")
-                vf = out / f"turntable_{layout}{suffix}.mp4"
+                vf = out / f"kamerafahrt_{layout}{suffix}.mp4"
                 if a.skip_existing and vf.exists():
                     print(f"Video {vf.name} vorhanden, übersprungen")
                     continue
                 video.render_turntable(objs, mood, layout, fmt, a.quality,
-                                       out / f"turntable_{layout}{suffix}.mp4", seconds=a.seconds,
-                                       fps=a.fps, push_in=a.push_in, samples=a.samples,
+                                       out / f"kamerafahrt_{layout}{suffix}.mp4", seconds=a.seconds,
+                                       fps=a.fps, push_in=a.push_in, samples=a.samples, arc_deg=a.arc,
                                        distance_var=a.distance_var / 100.0, distances=a.distances)
             print(f"Video(s) in {time.perf_counter() - t2:.0f} s")
             if not a.with_images:
