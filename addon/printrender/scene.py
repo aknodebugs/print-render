@@ -169,10 +169,22 @@ def clear_rig(rig):
     bpy.data.objects.remove(rig, do_unlink=True)
 
 
-def aim_rig(rig, camera_dir: Vector):
-    """Umgebung so drehen, dass die Kamera (Richtung vom Teil aus) "vorne" (-Y) steht."""
+def aim_rig(rig, camera_dir: Vector, room_deg: float = 0.0):
+    """Umgebung so drehen, dass die Kamera (Richtung vom Teil aus) "vorne" (-Y) steht.
+
+    room_deg: Raum zusätzlich drehen, als stünde der Fotograf weiter links/rechts am Tisch und
+    schaute schräg auf die Mitte. Das Produktlicht bleibt dabei relativ zur Kamera gleich."""
     v = Vector((camera_dir.x, camera_dir.y, 0))
-    rig.rotation_euler = Euler((0, 0, math.atan2(v.x, -v.y) if v.length > 1e-6 else 0.0))
+    base = math.atan2(v.x, -v.y) if v.length > 1e-6 else 0.0
+    room = math.radians(room_deg)
+    rig.rotation_euler = Euler((0, 0, base + room))
+    comp = Matrix.Rotation(-room, 4, "Z")
+    for ob in rig.children:
+        if ob.type == "LIGHT" and ob.name.startswith(("light_", "partlight_")):
+            if "_pr_b0" not in ob:
+                ob["_pr_b0"] = [v for row in ob.matrix_basis for v in row]
+            b0 = ob["_pr_b0"]
+            ob.matrix_basis = comp @ Matrix([b0[i * 4:i * 4 + 4] for i in range(4)])
 
 
 # --------------------------------------------------------------------------- Kamera
@@ -246,6 +258,7 @@ VARIATION = {           # Standard; im Mood unter "variation" änderbar, {"enabl
     "margin": 0.06,         # ± relativer Rand
     "exposure_ev": 0.15,    # ± Belichtung
     "light_deg": 12.0,      # ± Drehung des Lichtaufbaus
+    "room_deg": 30.0,       # ± Standort am Tisch: Raum dreht, Kamera steht mal links, mal rechts
     "light_gain": 0.18,     # ± relative Lichtstärke (alle Lichter)
     "hue_deg": 14.0,        # ± Farbtonverschiebung der farbigen Lichter (RGB-Akzente)
     "warmth": 0.10,         # ± Weissabgleich der weissen Lichter (warm/kalt)
@@ -261,8 +274,12 @@ def variation(mood: dict, key: str) -> dict:
         return {k: 0.0 for k in VARIATION}
     rng = np.random.default_rng(zlib.crc32(key.encode("utf-8")))
     # Dreiecksverteilung: meist kleine, selten die volle Abweichung
-    out = {k: float(cfg[k] * rng.triangular(-1, 0, 1)) for k in VARIATION}
+    out = {k: float(cfg[k] * rng.triangular(-1, 0, 1)) for k in VARIATION if k != "room_deg"}
     out["fstop"] = abs(out["fstop"])
+    # Standort am Tisch: deutlich sichtbar verschieden (gleichverteilt, eigener Zufall -> andere Werte
+    # bleiben wie bisher)
+    rr = np.random.default_rng(zlib.crc32(("room|" + key).encode("utf-8")))
+    out["room_deg"] = float(cfg["room_deg"] * rr.uniform(-1, 1))
     return out
 
 
@@ -362,7 +379,8 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                 cam = view_camera(v_view, visible, lo, hi, lens, aspect, seam_fn, margin)
                 if cam is None:
                     continue
-                aim_rig(rig, Matrix.Rotation(math.radians(var["light_deg"]), 3, "Z") @ (cam.location - target))
+                aim_rig(rig, Matrix.Rotation(math.radians(var["light_deg"]), 3, "Z") @ (cam.location - target),
+                        var["room_deg"] if full else 0.0)
                 vs = bpy.context.scene.view_settings
                 base_ev = vs.exposure
                 vs.exposure = base_ev + var["exposure_ev"]
