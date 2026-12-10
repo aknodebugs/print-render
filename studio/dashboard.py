@@ -493,11 +493,18 @@ class Dashboard(QWidget):
             elif kind == "video":
                 st.update(what="video", video=True, video_layout="auto")
             else:
-                st.update(what="alles", video=True, video_layout="auto", layouts="all")
+                # Auto: alles, was geht – alle Lagen, alle Perspektiven, eigene Ansichten, ein Video
+                # je Lage, und das für jede Tischplatte (Holz und weiss beschichtet)
+                st.update(what="alles", video=True, video_layout="auto", layouts="all", views="all")
             st["res"] = res
-            new = w.store.add(q.job.source, st)
-            w.runner.prioritize([new])
-            core.log(f"{ {'alles': 'Auto', 'foto': 'Foto', 'video': 'Video'}[kind]} rendern: {new.name} ({res})")
+            moods = core.desk_variants(st.get("mood") or "gaming") if kind == "alles" else [st.get("mood")]
+            new = []
+            for m in moods:
+                s2 = dict(st, mood=m) if m else dict(st)
+                new.append(w.store.add(q.job.source, s2))
+            w.runner.prioritize(new)
+            core.log(f"{ {'alles': 'Auto', 'foto': 'Foto', 'video': 'Video'}[kind]} rendern: {new[0].name} "
+                     f"({res}{', ' + ' + '.join(moods) if len(moods) > 1 else ''})")
             w._refresh()
             return
         with w.store.lock:
@@ -512,9 +519,15 @@ class Dashboard(QWidget):
             elif kind == "video":
                 nxt.settings.update(what="video", video=True, video_layout="auto")
             else:
-                nxt.settings.update(what="alles", video=True, video_layout="auto")
+                nxt.settings.update(what="alles", video=True, video_layout="auto", layouts="all", views="all")
             nxt.settings.setdefault("res", res)
-        w.runner.prioritize([nxt])
+        todo = [nxt]
+        if kind == "alles":
+            mood = nxt.settings.get("mood") or "gaming"
+            for m in core.desk_variants(mood):
+                if m != mood:
+                    todo.append(w.store.add(nxt.source, dict(json.loads(json.dumps(nxt.settings)), mood=m)))
+        w.runner.prioritize(todo)
         w._refresh()
 
     def show_full(self, path: str):

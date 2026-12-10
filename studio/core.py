@@ -513,6 +513,17 @@ class PowerGate:
 WHAT = {"alles": "Bilder + Video", "bilder": "Nur Bilder", "video": "Nur Video", "ansicht": "Nur diese Ansicht"}
 
 
+def desk_variants(mood: str) -> list[str]:
+    """Stimmung + ihr Gegenstück mit der anderen Tischplatte (z. B. gaming <-> gaming_weiss),
+    soweit das Preset existiert. Für „Auto rendern“: jede Tischplatte bekommt alle Bilder und Videos."""
+    base = mood[:-len("_weiss")] if mood.endswith("_weiss") else mood
+    out = []
+    for m in (base, base + "_weiss"):
+        if (ROOT / "presets" / "moods" / f"{m}.json").is_file() and m not in out:
+            out.append(m)
+    return out or [mood]
+
+
 def render_what(s: dict) -> str:
     """Was für einen Auftrag gerendert wird: alles | bilder | video | ansicht (nur eigene Ansicht(en))."""
     w = s.get("what")
