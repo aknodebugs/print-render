@@ -24,7 +24,12 @@ from typing import Iterable
 
 # Detailstufen: welche Features werden zu Geometrie.
 FEATURES_OUTER = {"Outer wall", "Overhang wall"}
-FEATURES_VISIBLE = FEATURES_OUTER | {"Top surface", "Bottom surface", "Bridge", "Ironing"}
+# sichtbar = alles, was durch Stufen an Fasen, Senkungen und Ecken zu sehen ist: Innenwände,
+# Lückenfüllung und massive Füllung unter Oberflächen schliessen diese Stufen wie beim echten Druck
+# (sonst blickt man ins hohle Innere). Nur die lockere Füllung im Kern bleibt weg.
+FEATURES_VISIBLE = FEATURES_OUTER | {"Top surface", "Bottom surface", "Bridge", "Ironing",
+                                     "Inner wall", "Gap infill", "Floating vertical shell",
+                                     "Internal solid infill", "Internal Bridge"}
 FEATURES_FULL = FEATURES_VISIBLE | {
     "Inner wall", "Gap infill", "Sparse infill", "Internal solid infill",
     "Floating vertical shell", "Internal Bridge",
