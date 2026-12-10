@@ -676,9 +676,66 @@ class MainWindow(QMainWindow):
             self.store.save()
             QApplication.instance().quit()
 
+    def _ask_unreachable(self):
+        """Ziel- oder Quellordner offline: Ausweichordner vorübergehend/dauerhaft wählen oder warten."""
+        r = self.runner
+        if not r.problem:
+            self._asking = False
+            return
+        kind, folder = r.problem
+        what = "Zielordner (Ausgabe)" if kind == "output" else "Quellordner"
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle(f"{what} nicht erreichbar")
+        box.setText(f"Der {what} ist gerade nicht erreichbar:\n\n{folder}\n\n"
+                    +("Wohin sollen die Bilder solange gespeichert werden?" if kind == "output" else
+                       "Wo liegen die Dateien solange? (gleiche Unterordner-Struktur, z. B. eine lokale Kopie)"))
+        b_tmp = box.addButton("Ausweichordner – nur vorübergehend …", QMessageBox.AcceptRole)
+        b_perm = box.addButton("Ausweichordner – dauerhaft …", QMessageBox.AcceptRole)
+        b_wait = box.addButton("Warten, bis er wieder da ist", QMessageBox.RejectRole)
+        box.setDefaultButton(b_tmp)
+        box.exec()
+        clicked = box.clickedButton()
+        alt = ""
+        if clicked in (b_tmp, b_perm):
+            alt = QFileDialog.getExistingDirectory(self, f"Ausweichordner für {folder}")
+        if not alt:
+            r.problem_wait.add(folder)
+            core.log(f"Warten auf: {folder}")
+        else:
+            perm = clicked is b_perm
+            if kind == "output":
+                if perm:
+                    cfg = core.load_config()
+                    cfg["output"] = alt
+                    core.save_config(cfg)
+                    r.tmp_output = None
+                else:
+                    r.tmp_output = alt
+            else:
+                if perm:
+                    cfg = core.load_config()
+                    cfg.setdefault("source_map", {})[folder] = alt
+                    core.save_config(cfg)
+                else:
+                    r.tmp_source_map[folder] = alt
+            core.log(f"Ausweichordner ({'dauerhaft' if perm else 'vorübergehend'}): {folder} -> {alt}")
+            r.reach.cache.clear()
+        r.problem = None
+        self._asking = False
+        self._refresh()
+
     def _refresh(self):
         r = self.runner
-        self.status.setText(f"Dienst: {r.status}")
+        if r.problem and not getattr(self, "_asking", False):
+            self._asking = True
+            QTimer.singleShot(0, self._ask_unreachable)
+        extra = []
+        if r.tmp_output:
+            extra.append(f"Ausgabe vorübergehend nach {r.tmp_output}")
+        if r.tmp_source_map:
+            extra.append("Quelle vorübergehend umgeleitet")
+        self.status.setText(f"Dienst: {r.status}" + ("  |  " + "; ".join(extra) if extra else ""))
         self.pause_btn.setText("Fortsetzen" if r.user_paused else "Pause")
         self.dashboard.refresh()
         with self.store.lock:

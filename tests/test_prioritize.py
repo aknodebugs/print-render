@@ -20,6 +20,7 @@ class FakeProc:
 def _setup(tmp_path, monkeypatch):
     monkeypatch.setattr(core, "JOBS_FILE", tmp_path / "jobs.json", raising=False)
     monkeypatch.setattr(core.system, "resume", lambda pid: None)
+    monkeypatch.setattr(core, "log", lambda msg: None)
     store = core.JobStore.__new__(core.JobStore)
     import threading
     store.lock, store.jobs, store.save = threading.RLock(), [], lambda: None

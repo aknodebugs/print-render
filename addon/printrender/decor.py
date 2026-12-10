@@ -138,48 +138,84 @@ def _textured(name, colour, rough, bump_scale, bump_strength):
 
 
 def _cloth(name, colour):
-    """Schreibtischunterlage aus Stoff (Mauspad): feine Webstruktur, Faserrauschen, matte Fasern."""
-    # echte Stoff-Mauspads: kaum Glanz, nur ein Hauch Faserschimmer im Streiflicht
-    m = _mat(name, colour, 0.95, **{"Sheen Weight": 0.06, "Sheen Roughness": 0.6, "Specular IOR Level": 0.2})
+    """Schreibtischunterlage aus Stoff (Mauspad): feine Köperbindung (~0,5 mm Fadenabstand),
+    einzelne Fasern und Fusseln. Die Struktur steckt in Helligkeit, Rauheit und Bump, damit der
+    Stoff in der Schärfeebene genauso scharf wirkt wie das Teil (eine glatte Fläche sieht unscharf aus)."""
+    m = _mat(name, colour, 0.9, **{"Sheen Weight": 0.35, "Sheen Roughness": 0.45, "Specular IOR Level": 0.25})
     nt = m.node_tree
     b = nt.nodes["Principled BSDF"]
+    L = nt.links.new
     tc = nt.nodes.new("ShaderNodeTexCoord")
-    wave1 = nt.nodes.new("ShaderNodeTexWave")
-    wave2 = nt.nodes.new("ShaderNodeTexWave")
-    for w, d in ((wave1, "X"), (wave2, "Y")):
+    # Köper: diagonal versetzte Fäden. Koordinaten um 45° drehen, zwei Wellenscharen.
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Rotation"].default_value = (0, 0, 0.7854)
+    L(tc.outputs["Object"], mp.inputs["Vector"])
+    w1 = nt.nodes.new("ShaderNodeTexWave")
+    w2 = nt.nodes.new("ShaderNodeTexWave")
+    for w, d, sc in ((w1, "X", 1250.0), (w2, "Y", 1250.0)):
         w.bands_direction = d
-        w.inputs["Scale"].default_value = 1400.0      # ca. 0,7 mm Fadenabstand
-        w.inputs["Distortion"].default_value = 0.6
-        nt.links.new(tc.outputs["Object"], w.inputs["Vector"])
-    noise = nt.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 400.0
-    noise.inputs["Detail"].default_value = 10.0
-    nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
-    add = nt.nodes.new("ShaderNodeMath")
-    add.operation = "MULTIPLY"
-    nt.links.new(wave1.outputs["Fac"], add.inputs[0])
-    nt.links.new(wave2.outputs["Fac"], add.inputs[1])
-    mix = nt.nodes.new("ShaderNodeMath")
-    mix.operation = "ADD"
-    nt.links.new(add.outputs[0], mix.inputs[0])
-    nt.links.new(noise.outputs["Fac"], mix.inputs[1])
+        w.wave_profile = "SIN"
+        w.inputs["Scale"].default_value = sc          # Periode 2*pi/(10*Scale) m = 0,5 mm Fadenabstand
+        w.inputs["Distortion"].default_value = 0.25   # Fäden leicht unregelmässig, aber als Gewebe erkennbar
+        w.inputs["Detail"].default_value = 1.0
+        w.inputs["Detail Scale"].default_value = 1.0
+        L(mp.outputs["Vector"], w.inputs["Vector"])
+    weave = nt.nodes.new("ShaderNodeMath")
+    weave.operation = "MULTIPLY"
+    L(w1.outputs["Fac"], weave.inputs[0])
+    L(w2.outputs["Fac"], weave.inputs[1])
+    # einzelne Fasern: langgezogenes Rauschen (~0,1 mm)
+    fmap = nt.nodes.new("ShaderNodeMapping")
+    fmap.inputs["Scale"].default_value = (1.0, 6.0, 1.0)
+    L(mp.outputs["Vector"], fmap.inputs["Vector"])
+    fib = nt.nodes.new("ShaderNodeTexNoise")
+    fib.inputs["Scale"].default_value = 1500.0
+    fib.inputs["Detail"].default_value = 4.0
+    L(fmap.outputs["Vector"], fib.inputs["Vector"])
+    # grobe Fusseln / Abnutzung (~3 mm)
+    blot = nt.nodes.new("ShaderNodeTexNoise")
+    blot.inputs["Scale"].default_value = 300.0
+    blot.inputs["Detail"].default_value = 6.0
+    L(tc.outputs["Object"], blot.inputs["Vector"])
+    h = nt.nodes.new("ShaderNodeMath")
+    h.operation = "MULTIPLY_ADD"                      # weave + 0.25 * fibre
+    L(fib.outputs["Fac"], h.inputs[0])
+    h.inputs[1].default_value = 0.25
+    L(weave.outputs[0], h.inputs[2])
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.6
+    bump.inputs["Strength"].default_value = 1.0
     bump.inputs["Distance"].default_value = 0.0004
-    nt.links.new(mix.outputs[0], bump.inputs["Height"])
-    nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
-    # leichte Helligkeitsschwankung (Fusseln, Abnutzung)
-    ramp = nt.nodes.new("ShaderNodeMapRange")
-    ramp.inputs["To Min"].default_value = 0.85
-    ramp.inputs["To Max"].default_value = 1.1
-    nt.links.new(noise.outputs["Fac"], ramp.inputs["Value"])
+    L(h.outputs[0], bump.inputs["Height"])
+    L(bump.outputs["Normal"], b.inputs["Normal"])
+    # Helligkeit: Fadenkuppen heller, Täler dunkler; dazu grobe Fusseln
+    r1 = nt.nodes.new("ShaderNodeMapRange")
+    r1.inputs["From Min"].default_value = 0.0
+    r1.inputs["From Max"].default_value = 1.2
+    r1.inputs["To Min"].default_value = 0.45
+    r1.inputs["To Max"].default_value = 1.7
+    L(h.outputs[0], r1.inputs["Value"])
+    r2 = nt.nodes.new("ShaderNodeMapRange")
+    r2.inputs["To Min"].default_value = 0.85
+    r2.inputs["To Max"].default_value = 1.12
+    L(blot.outputs["Fac"], r2.inputs["Value"])
+    f = nt.nodes.new("ShaderNodeMath")
+    f.operation = "MULTIPLY"
+    L(r1.outputs["Result"], f.inputs[0])
+    L(r2.outputs["Result"], f.inputs[1])
     mul = nt.nodes.new("ShaderNodeMix")
     mul.data_type = "RGBA"
     mul.blend_type = "MULTIPLY"
     mul.inputs[0].default_value = 1.0
     mul.inputs[6].default_value = (*colour, 1)
-    nt.links.new(ramp.outputs["Result"], mul.inputs[7])
-    nt.links.new(mul.outputs[2], b.inputs["Base Color"])
+    L(f.outputs[0], mul.inputs[7])
+    L(mul.outputs[2], b.inputs["Base Color"])
+    # Fadenkuppen etwas glatter (Glanzpunkte im Streiflicht), Täler stumpf
+    rr = nt.nodes.new("ShaderNodeMapRange")
+    rr.inputs["From Max"].default_value = 1.2
+    rr.inputs["To Min"].default_value = 0.97
+    rr.inputs["To Max"].default_value = 0.72
+    L(h.outputs[0], rr.inputs["Value"])
+    L(rr.outputs["Result"], b.inputs["Roughness"])
     return m
 
 

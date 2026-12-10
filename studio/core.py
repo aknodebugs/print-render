@@ -437,11 +437,11 @@ class PowerGate:
 
 # --------------------------------------------------------------------------- Ausführung
 
-def render_command(cfg: dict, job: Job) -> list[str]:
+def render_command(cfg: dict, job: Job, source: str | None = None) -> list[str]:
     s = job.settings
     # --python-exit-code: ein Python-Fehler im Skript beendet Blender mit 1 statt 0 (sonst "fertig" ohne Bilder)
     cmd = [cfg["blender"], "-b", "--factory-startup", "--python-exit-code", "1", "-P", str(RENDER_PY), "--",
-           "--input", job.source, "--output", cfg["output"], "--skip-existing",
+           "--input", source or job.source, "--output", cfg["output"], "--skip-existing",
            "--mood", s["mood"], "--layouts", s["layouts"], "--views", s["views"],
            "--format", s["format"], "--quality", s["quality"], "--bed", s["bed"],
            "--printer", s["printer"], "--nozzle", str(s["nozzle"])]
@@ -460,6 +460,38 @@ def render_command(cfg: dict, job: Job) -> list[str]:
     for kv in (s.get("extra") or "").split():
         cmd += ["--set", kv]
     return cmd
+
+
+# --------------------------------------------------------------------------- Ausweichordner
+
+def map_path(path: str, mapping: dict) -> str | None:
+    """Pfad über eine Umleitung {Original-Ordner: Ausweich-Ordner} abbilden (None = keine passt)."""
+    np_ = os.path.normcase(os.path.normpath(path))
+    for orig, alt in mapping.items():
+        no = os.path.normcase(os.path.normpath(orig))
+        if np_ == no or np_.startswith(no.rstrip("\\/") + os.sep):
+            return os.path.normpath(os.path.join(alt, os.path.relpath(path, orig)))
+    return None
+
+
+class Reach:
+    """Ist ein Ordner erreichbar? Ein NAS, das offline ist, kann Sekunden blockieren -> Ergebnis 30 s merken."""
+
+    def __init__(self, ttl: float = 30.0):
+        self.ttl, self.cache = ttl, {}
+
+    def __call__(self, path: str, create: bool = False) -> bool:
+        t, ok = self.cache.get(path, (0.0, False))
+        if time.time() - t < self.ttl:
+            return ok
+        try:
+            if create:
+                Path(path).mkdir(parents=True, exist_ok=True)
+            ok = Path(path).is_dir()
+        except OSError:
+            ok = False
+        self.cache[path] = (time.time(), ok)
+        return ok
 
 
 class Runner(threading.Thread):
@@ -481,6 +513,12 @@ class Runner(threading.Thread):
         self._stop = threading.Event()
         self.last_line = ""
         self.pre_start = None             # Rückruf vor jedem Auftragsstart; True = Start abbrechen (z. B. Neustart nach Update)
+        # Ausweichordner: vorübergehend (bis zum Neustart) – dauerhafte stehen in der Konfiguration
+        self.tmp_output: str | None = None
+        self.tmp_source_map: dict[str, str] = {}
+        self.problem: tuple[str, str] | None = None   # ("output"|"source", Ordner) -> Oberfläche fragt nach
+        self.problem_wait: set[str] = set()           # "Warten" gewählt: nicht erneut fragen, bis wieder erreichbar
+        self.reach = Reach()
 
     def stop(self):
         self._stop.set()
@@ -519,6 +557,70 @@ class Runner(threading.Thread):
             self._kill()
         self.store.save()
 
+    def effective(self, cfg: dict) -> dict:
+        """Konfiguration mit den Ausweichordnern dieser Sitzung."""
+        cfg = dict(cfg)
+        if self.tmp_output:
+            cfg["output"] = self.tmp_output
+        smap = dict(cfg.get("source_map", {}))
+        smap.update(self.tmp_source_map)
+        cfg["_source_map"] = smap
+        w = dict(cfg["watch"])
+        w["folders"] = [map_path(f, smap) or f for f in w.get("folders", [])]
+        cfg["watch"] = w
+        return cfg
+
+    def _report(self, kind: str, folder: str) -> None:
+        if folder in self.problem_wait or (self.problem and self.problem[1] == folder):
+            return
+        if self.problem is None:
+            log(f"Nicht erreichbar ({'Ziel' if kind == 'output' else 'Quelle'}): {folder}")
+            self.problem = (kind, folder)
+            self.on_change()
+
+    def _ok(self, folder: str, create=False) -> bool:
+        ok = self.reach(folder, create)
+        if ok:
+            self.problem_wait.discard(folder)
+            if self.problem and self.problem[1] == folder:
+                self.problem = None
+        return ok
+
+    def _source_root(self, src: str) -> str:
+        """Überwachter Ordner, aus dem die Datei stammt – sonst ihr eigener Ordner."""
+        n = os.path.normcase(src)
+        for f in load_config()["watch"].get("folders", []):
+            if n.startswith(os.path.normcase(f).rstrip("\\/") + os.sep):
+                return f
+        return str(Path(src).parent)
+
+    def resolve_source(self, job: Job, cfg: dict) -> str | None:
+        """Datei des Auftrags, notfalls im Ausweichordner. None = (noch) nicht erreichbar."""
+        alt = map_path(job.source, cfg.get("_source_map", {}))
+        for cand in ([alt] if alt else []) + [job.source]:
+            if os.path.isfile(cand):
+                return cand
+        root = self._source_root(job.source)
+        if not self._ok(root):
+            self._report("source", root)
+        return None
+
+    def next_startable(self, cfg: dict) -> tuple[Job, str] | tuple[None, None]:
+        with self.store.lock:
+            waiting = [j for j in self.store.jobs if j.state == "wartend"]
+        for j in waiting:
+            src = self.resolve_source(j, cfg)
+            if src:
+                return j, src
+            if os.path.isdir(str(Path(j.source).parent)) or self._ok(self._source_root(j.source)):
+                # Ordner da, Datei weg -> echter Fehler, nicht ewig warten
+                j.state, j.finished, j.message = "fehler", time.time(), f"FEHLER: Datei nicht gefunden: {j.source}"
+                log(j.message)
+                self.store.save()
+            elif not j.message.startswith("Quelle"):
+                j.message = "Quelle nicht erreichbar – wartet"
+        return None, None
+
     def cancel_current(self):
         if self.job:
             self.job.state = "abgebrochen"
@@ -555,7 +657,7 @@ class Runner(threading.Thread):
 
     def run(self):
         while not self._stop.is_set():
-            self.cfg = load_config()
+            self.cfg = self.effective(load_config())
             alive = self.proc is not None and self.proc.poll() is None
             allowed, why = self.gate.check(self.cfg, own_running=alive, own_pid=self.proc.pid if alive else None)
             if self.user_paused:
@@ -595,21 +697,30 @@ class Runner(threading.Thread):
                 self.proc, self.job, self.paused_since = None, None, 0.0
                 self.force_run = False if self.store.next_waiting() is None else self.force_run
                 self.store.save()
-            elif allowed:
-                job = self.store.next_waiting()
-                if job is not None:
-                    if self.pre_start and self.pre_start():
-                        continue
-                    self._start(job)
+            elif allowed and self.store.next_waiting() is not None:
+                if not self._ok(self.cfg["output"], create=True):
+                    self._report("output", self.cfg["output"])
+                    why = "Zielordner nicht erreichbar"
+                else:
+                    job, src = self.next_startable(self.cfg)
+                    if job is not None:
+                        if self.pre_start and self.pre_start():
+                            continue
+                        self._start(job, src)
+                    else:
+                        why = "Quelle nicht erreichbar"
             if time.time() - getattr(self, "_scan_t", 0) >= 60:      # auch während eines Renders nach neuen Dateien sehen
                 self._scan_t = time.time()
+                for f in self.cfg["watch"]["folders"] if self.cfg["watch"]["enabled"] else []:
+                    if not self._ok(f):
+                        self._report("source", f)
                 scan_folders(self.cfg, self.store)
             self.status = (f"rendert {self.job.name}" if self.job and not self.paused_since
                            else f"pausiert: {why}" if self.job else f"wartet ({why})")
             self.on_change()
             self._stop.wait(2.0)
 
-    def _start(self, job: Job):
+    def _start(self, job: Job, source: str | None = None):
         b = find_blender(self.cfg.get("blender"))
         if not b:
             job.state, job.finished = "fehler", time.time()
@@ -619,7 +730,9 @@ class Runner(threading.Thread):
             self.store.save()
             return
         self.cfg["blender"] = b
-        cmd = render_command(self.cfg, job)
+        cmd = render_command(self.cfg, job, source)
+        if source and source != job.source:
+            log(f"Quelle aus Ausweichordner: {source}")
         log("Start: " + " ".join(cmd))
         env = dict(os.environ, PYTHONIOENCODING="utf-8", PRINTRENDER_LIVE=str(LIVE_FILE))
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
