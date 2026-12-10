@@ -102,6 +102,8 @@ def laminate_material(kind: str):
     bump.inputs["Distance"].default_value = 0.00012
     L(peel.outputs["Fac"], bump.inputs["Height"])
     L(bump.outputs["Normal"], b.inputs["Normal"])
+    from .assets import _displace
+    _displace(m, peel.outputs["Fac"], 0.00004)       # Orangenhaut als echte Prägung (~0,04 mm)
     # Wischspuren / Fingerfett: grossflächig leicht glänzender oder matter
     smear = N.new("ShaderNodeTexNoise")
     smear.inputs["Scale"].default_value = 18.0
@@ -319,6 +321,29 @@ def _obj(name, me, parent, mat=None, smooth=False):
     return ob
 
 
+def displaced_plane(name, half: float, parent, mat, pixel: float = 1.0, cells: int = 96):
+    """Tischplatte als echtes Modell: Raster + adaptive Unterteilung (Cycles zerlegt die Fläche aus
+    Kamerasicht bis auf ~1 Pixel). Das Material-Relief (Poren, Fasern, Prägung) wird dadurch
+    Geometrie – wie die Druckrillen am Teil – statt nur Schattierung auf einer flachen Fläche."""
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=cells, y_segments=cells, size=half)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = _obj(name, me, parent, mat)
+    md = ob.modifiers.new("relief", "SUBSURF")
+    md.subdivision_type = "SIMPLE"           # bleibt eben, nur das Material verschiebt
+    md.levels = 0
+    if hasattr(md, "use_adaptive_subdivision"):
+        md.use_adaptive_subdivision = True
+        md.adaptive_space = "PIXEL"
+        md.adaptive_pixel_size = pixel
+    sc = bpy.context.scene
+    sc.cycles.max_subdivisions = 10          # 6 cm Raster / 1024 = 0,06 mm – feiner als ein Pixel im Bild
+    sc.cycles.offscreen_dicing_scale = 32.0  # ausserhalb des Bildes fast nicht unterteilen (Speicher/Zeit)
+    return ob
+
+
 def _box(name, size, loc, parent, mat, rot_z=0.0, bevel=0.0):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
@@ -492,14 +517,13 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
                                     grime=cfg.get("grime", 0.0), dust=cfg.get("dust", 1.0),
                                     micro=cfg.get("micro", 1.0), coat=cfg.get("coat", 0.0),
                                     coat_roughness=cfg.get("coat_roughness", 0.18),
-                                    rough_range=tuple(cfg.get("rough_range", (0.6, 0.85))))
+                                    rough_range=tuple(cfg.get("rough_range", (0.6, 0.85))),
+                                    displace=cfg.get("displace_m", 0.0003))
     if desk is None and kind in LAMINATES:
         desk = laminate_material(kind)
     desk = desk or wood_material(kind)
-    me = bpy.data.meshes.new("desk")
-    s = 3.0
-    me.from_pydata([(-s, -s, 0), (s, -s, 0), (s, s, 0), (-s, s, 0)], [], [(0, 1, 2, 3)])
-    ob = _obj("desk", me, rig, desk)
+    s = 3.0                                          # halbe Plattengrösse (m), auch für die Wand
+    ob = displaced_plane("desk", s, rig, desk, pixel=cfg.get("dice_px", 2.0))
     ob.location = (0, 0, -mat_t)
     # Schreibtischunterlage (Filz/Leder) unter dem Teil
     if mat_cfg:

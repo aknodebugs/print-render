@@ -38,6 +38,7 @@ def _fast_preview(sc) -> None:
     c.denoising_prefilter = "FAST"
     if hasattr(c, "denoising_quality"):
         c.denoising_quality = "FAST"
+    c.dicing_rate = 6.0              # Tisch-Relief grob unterteilen: in der Vorschau unsichtbar, spart Zeit
     sc.render.ffmpeg.ffmpeg_preset = "REALTIME"
 
 

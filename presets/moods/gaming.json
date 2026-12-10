@@ -42,7 +42,9 @@
         "colour": "accent2",
         "strength": 40
       }
-    ]
+    ],
+    "coat": 0.5,
+    "coat_roughness": 0.15
   },
   "world": {
     "hdri": "neon_photostudio",

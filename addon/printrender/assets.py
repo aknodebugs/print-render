@@ -36,10 +36,23 @@ def _img(path: Path, colour: bool):
     return img
 
 
+def _displace(m, height_socket, scale: float, midlevel: float = 0.5):
+    """Höhe -> echte Verschiebung (Material-Ausgang „Displacement“), Rest als Bump (Methode BOTH)."""
+    nt = m.node_tree
+    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+    dn = nt.nodes.new("ShaderNodeDisplacement")
+    dn.inputs["Midlevel"].default_value = midlevel
+    dn.inputs["Scale"].default_value = scale
+    nt.links.new(height_socket, dn.inputs["Height"])
+    nt.links.new(dn.outputs["Displacement"], out.inputs["Displacement"])
+    m.displacement_method = "BOTH"
+
+
 def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_scale=1.0,
                   bump=1.0, rotate_deg=0.0, size_m: float | None = None, antitile: bool = False,
                   grime: float = 0.0, micro: float = 1.0, dust: float = 0.0,
-                  coat: float = 0.0, coat_roughness: float = 0.18, rough_range=(0.6, 0.85)):
+                  coat: float = 0.0, coat_roughness: float = 0.18, rough_range=(0.6, 0.85),
+                  displace: float = 0.0):
     """Material aus Scan-Texturen (Farbe, Rauheit, Normal), Projektion über Objektkoordinaten
     in echter Grösse. tint: lineare RGB-Multiplikation (z. B. Wand umfärben).
     antitile: zweite, gedrehte und verschobene Abtastung, per Rauschen eingeblendet -> keine sichtbare
@@ -178,8 +191,8 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         pv.inputs["Scale"].default_value = 0.35
         nt.links.new(ms.outputs["Vector"], pv.inputs["Vector"])
         pr = nt.nodes.new("ShaderNodeMapRange")
-        pr.inputs["From Min"].default_value = 0.12
-        pr.inputs["From Max"].default_value = 0.0
+        pr.inputs["From Min"].default_value = 0.10 if axis else 0.12
+        pr.inputs["From Max"].default_value = 0.06 if axis else 0.0     # Holz: Poren mit scharfem Rand
         nt.links.new(pv.outputs["Distance"], pr.inputs["Value"])
         hsum = nt.nodes.new("ShaderNodeMath")
         hsum.operation = "MULTIPLY_ADD"
@@ -187,11 +200,25 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         hsum.inputs[1].default_value = -0.8
         nt.links.new(fn.outputs["Fac"], hsum.inputs[2])
         micro_h = hsum.outputs[0]
+        if axis:
+            # ungerichtete Feinstruktur (~0,05 mm, Schleifspuren/Fasern quer): gleiche Detailgrösse
+            # wie die Körnung des Druckteils – sonst wirkt die Platte daneben verwischt
+            fi = nt.nodes.new("ShaderNodeTexNoise")
+            fi.inputs["Scale"].default_value = 1.0 / 0.00007
+            fi.inputs["Detail"].default_value = 3.0
+            fi.inputs["Roughness"].default_value = 0.65
+            nt.links.new(tc.outputs["Object"], fi.inputs["Vector"])
+            fa = nt.nodes.new("ShaderNodeMath")
+            fa.operation = "MULTIPLY_ADD"
+            nt.links.new(fi.outputs["Fac"], fa.inputs[0])
+            fa.inputs[1].default_value = 0.7
+            nt.links.new(hsum.outputs[0], fa.inputs[2])
+            micro_h = fa.outputs[0]
         alb = nt.nodes.new("ShaderNodeMapRange")
         alb.inputs["From Min"].default_value = 0.0
-        alb.inputs["From Max"].default_value = 0.65
-        alb.inputs["To Min"].default_value = 1.0 - (0.3 if axis else 0.25) * micro
-        alb.inputs["To Max"].default_value = 1.0 + 0.08 * micro
+        alb.inputs["From Max"].default_value = 1.0 if axis else 0.65
+        alb.inputs["To Min"].default_value = 1.0 - (0.6 if axis else 0.25) * micro
+        alb.inputs["To Max"].default_value = 1.0 + (0.3 if axis else 0.08) * micro
         nt.links.new(micro_h, alb.inputs["Value"])
         am = nt.nodes.new("ShaderNodeMix")
         am.data_type = "RGBA"
@@ -203,7 +230,7 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         if axis:
             # Maserung im Massstab des Teils: lange Streifen (Jahresringe ~3 mm breit, dm-lang),
             # mal heller, mal dunkler – der 2-m-Scan liefert das in Nahaufnahmen nicht
-            l2, a2 = size / 0.25, size / 0.003
+            l2, a2 = size / 0.06, size / 0.003
             gs = nt.nodes.new("ShaderNodeMapping")
             gs.vector_type = "POINT"
             gs.inputs["Scale"].default_value = (l2, a2, a2) if axis == "u" else (a2, l2, a2)
@@ -212,7 +239,7 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
             gn.inputs["Scale"].default_value = 1.0
             gn.inputs["Detail"].default_value = 5.0
             gn.inputs["Roughness"].default_value = 0.55
-            gn.inputs["Distortion"].default_value = 0.6
+            gn.inputs["Distortion"].default_value = 1.6
             nt.links.new(gs.outputs["Vector"], gn.inputs["Vector"])
             gr2 = nt.nodes.new("ShaderNodeMapRange")
             gr2.inputs["From Min"].default_value = 0.3
@@ -231,15 +258,15 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
     if dust > 0:
         # Staub: wenige winzige helle Körnchen (nur jede ~20. Zelle), matt – fällt im Streiflicht auf
         dv = nt.nodes.new("ShaderNodeTexVoronoi")
-        dv.inputs["Scale"].default_value = 260.0
+        dv.inputs["Scale"].default_value = 420.0
         nt.links.new(tc.outputs["Object"], dv.inputs["Vector"])
         dd = nt.nodes.new("ShaderNodeMapRange")
         dd.inputs["From Min"].default_value = 0.035
         dd.inputs["From Max"].default_value = 0.0
         nt.links.new(dv.outputs["Distance"], dd.inputs["Value"])
         dg = nt.nodes.new("ShaderNodeMapRange")
-        dg.inputs["From Min"].default_value = 0.55
-        dg.inputs["From Max"].default_value = 0.6
+        dg.inputs["From Min"].default_value = 0.48
+        dg.inputs["From Max"].default_value = 0.52
         nt.links.new(dv.outputs["Color"], dg.inputs["Value"])
         df = nt.nodes.new("ShaderNodeMath")
         df.operation = "MULTIPLY"
@@ -280,7 +307,7 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
             # statt nur als (vergrösserter, weicher) Scan
             mrr = nt.nodes.new("ShaderNodeMapRange")
             mrr.inputs["From Min"].default_value = 0.0
-            mrr.inputs["From Max"].default_value = 0.7
+            mrr.inputs["From Max"].default_value = 1.2
             mrr.inputs["To Min"].default_value = rough_range[0]
             mrr.inputs["To Max"].default_value = rough_range[1]
             nt.links.new(micro_h, mrr.inputs["Value"])
@@ -314,6 +341,10 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         if nor and bump > 0:
             nt.links.new(nm.outputs["Normal"], mb.inputs["Normal"])
         nt.links.new(mb.outputs["Normal"], b.inputs["Normal"])
+    if displace > 0 and micro_h is not None:
+        # echtes Relief statt nur Schattierung: Poren, Fasern und Maserung werden Geometrie
+        # (adaptive Unterteilung am Objekt, siehe decor.displaced_plane) und werfen eigene Mikroschatten
+        _displace(m, micro_h, displace, midlevel=0.45)
     if coat > 0 and "Coat Weight" in b.inputs:
         # Lack/Öl-Finish: glatte Deckschicht über den Poren -> weiche Spiegelung von Teil und Licht,
         # das verankert das Teil optisch auf der Platte
