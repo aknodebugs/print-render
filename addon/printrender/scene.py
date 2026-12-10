@@ -448,7 +448,9 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                                       mood.get("frame_margin", 1.2) * cv["zoom"])
                     aim_rig(rig, cam.location - target2)
                     set_dof(cam, lo2, hi2, mood, res[0])
-                    cam.data.shift_y = mood.get("frame_shift", 0.0) * res[1] / max(res)
+                    # Objektivverschiebung wie in der Studio-Vorschau (Rahmenanteile -> Blender-Einheit)
+                    cam.data.shift_x = cv.get("pan_x", 0.0) * res[0] / max(res)
+                    cam.data.shift_y = (mood.get("frame_shift", 0.0) + cv.get("pan_y", 0.0)) * res[1] / max(res)
                     t = time.perf_counter()
                     step(f"Bild {n_done} von {n_plan} rendern: {f.name} (eigene Ansicht)",
                          100 * (n_done - 1) / max(n_plan, 1))

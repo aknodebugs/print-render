@@ -47,11 +47,12 @@ class PrintDirectionPage(QWidget):
         left = QVBoxLayout()
         self.view = Viewer3D()
         self.view.message = "Auftrag wählen und „Druckrichtungen berechnen“ klicken"
-        self.view.set_params(az=-35.0, el=28.0, zoom=1.0)
+        self.view.set_params(az=-35.0, el=28.0, zoom=1.0, shift=0.0, margin=1.25)
         left.addWidget(self.view, 1)
         hint = QLabel("So liegt das Teil auf der Druckplatte. Das bestimmt Schichtlinien, Stützmaterial und "
                       "Festigkeit – nicht, wie es auf den Fotos liegt (das regeln die Anordnungen bzw. "
-                      "„Eigene Ansicht“). Linke Maustaste: Ansicht drehen, Mausrad: Zoom.")
+                      "„Eigene Ansicht“). Linke Maustaste: Ansicht drehen, mittlere Maustaste (oder Strg + links): "
+                      "verschieben, Mausrad: Zoom.")
         hint.setWordWrap(True)
         hint.setObjectName("pagesub")
         left.addWidget(hint)

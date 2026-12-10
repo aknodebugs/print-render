@@ -102,8 +102,10 @@ class Viewer3D(QOpenGLWidget):
         self.lens, self.margin, self.shift = 50.0, 1.4, 0.12
         self.fmt = "16:9"
         self.az, self.el, self.yaw, self.zoom = -35.0, 20.0, 0.0, 1.0
+        self.pan_x, self.pan_y = 0.0, 0.0      # Bildausschnitt verschieben (Anteil Bildbreite/-höhe)
         self._upload = False
         self._drag = None
+        self.allow_yaw = True
         self.message = "Kein Modell geladen"
 
     # ------------------------------------------------------------------ Daten
@@ -126,7 +128,9 @@ class Viewer3D(QOpenGLWidget):
         for k, v in kw.items():
             setattr(self, k, v)
         self.el = min(85.0, max(2.0, self.el))
-        self.zoom = min(3.0, max(0.6, self.zoom))
+        self.zoom = min(3.0, max(0.25, self.zoom))
+        self.pan_x = min(0.8, max(-0.8, self.pan_x))
+        self.pan_y = min(0.8, max(-0.8, self.pan_y))
         self.az = ((self.az + 180.0) % 360.0) - 180.0
         self.yaw %= 360.0
         self.update()
@@ -217,9 +221,10 @@ class Viewer3D(QOpenGLWidget):
         r = self.frame_rect()
         W, H = max(self.width(), 1), max(self.height(), 1)
         sx, sy = r.width() / (W * tan_w), r.height() / (H * tan_h)
-        shift_ndc = 2 * self.shift * r.height() / H
+        shift_ndc = 2 * (self.shift + self.pan_y) * r.height() / H
+        shift_x = 2 * self.pan_x * r.width() / W
         n_, f_ = dist * 0.02, dist * 60
-        P = np.array([[sx, 0, 0, 0], [0, sy, shift_ndc, 0],
+        P = np.array([[sx, 0, shift_x, 0], [0, sy, shift_ndc, 0],
                       [0, 0, -(f_ + n_) / (f_ - n_), -2 * f_ * n_ / (f_ - n_)], [0, 0, -1, 0]])
         M = self.yaw_matrix()
         dpr = self.devicePixelRatioF()
@@ -278,8 +283,14 @@ class Viewer3D(QOpenGLWidget):
 
     # ------------------------------------------------------------------ Maus
     def mousePressEvent(self, e):
-        part = e.button() == Qt.RightButton or (e.button() == Qt.LeftButton and e.modifiers() & Qt.ShiftModifier)
-        self._drag = ("yaw" if part else "orbit", e.position())
+        mod = e.modifiers()
+        if e.button() == Qt.MiddleButton or (e.button() == Qt.LeftButton and mod & Qt.ControlModifier):
+            kind = "pan"
+        elif e.button() == Qt.RightButton or (e.button() == Qt.LeftButton and mod & Qt.ShiftModifier):
+            kind = "yaw" if self.allow_yaw else "orbit"
+        else:
+            kind = "orbit"
+        self._drag = (kind, e.position())
 
     def mouseMoveEvent(self, e):
         if not self._drag:
@@ -287,7 +298,11 @@ class Viewer3D(QOpenGLWidget):
         kind, p0 = self._drag
         d = e.position() - p0
         self._drag = (kind, e.position())
-        if kind == "orbit":
+        if kind == "pan":
+            r = self.frame_rect()
+            self.set_params(pan_x=self.pan_x - d.x() / max(r.width(), 1),
+                            pan_y=self.pan_y + d.y() / max(r.height(), 1))
+        elif kind == "orbit":
             self.set_params(az=self.az - d.x() * 0.4, el=self.el + d.y() * 0.3)
         else:
             self.set_params(yaw=self.yaw + d.x() * 0.5)

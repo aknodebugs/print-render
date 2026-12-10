@@ -21,7 +21,10 @@ PROBE_DIR = core.DATA / "probebild"
 
 
 def _key(job: core.Job) -> str:
-    return hashlib.md5((job.content or job.source).encode("utf-8")).hexdigest()[:12]
+    # Filament/Material/Druckrichtung ändern die Bahnen und damit die Liegelage -> eigener Eintrag
+    s = job.settings
+    extra = json.dumps([s.get("filament"), s.get("material"), s.get("print_rot")], sort_keys=True)
+    return hashlib.md5(((job.content or job.source) + extra).encode("utf-8")).hexdigest()[:12]
 
 
 class CustomViewPage(QWidget):
@@ -37,7 +40,8 @@ class CustomViewPage(QWidget):
         self.view.message = "Auftrag wählen und „Lagen berechnen“ klicken"
         left.addWidget(self.view, 3)
         hint = QLabel("Linke Maustaste ziehen: Kamera kreisen  ·  rechte Maustaste (oder Umschalt + links): "
-                      "Teil auf dem Tisch drehen  ·  Mausrad: näher / weiter. Das Teil liegt immer so, wie es "
+                      "Teil auf dem Tisch drehen  ·  mittlere Maustaste (oder Strg + links): Ausschnitt "
+                      "verschieben  ·  Mausrad: näher / weiter. Das Teil liegt immer so, wie es "
                       "die Physik berechnet hat – es kann nicht schweben oder im Tisch stecken.")
         hint.setWordWrap(True)
         hint.setObjectName("pagesub")
@@ -68,12 +72,17 @@ class CustomViewPage(QWidget):
         self.fmt_box.currentTextChanged.connect(lambda t: self.view.set_params(fmt=t))
         side.addWidget(self.fmt_box)
         b_reset = QPushButton("Ansicht zurücksetzen")
-        b_reset.clicked.connect(lambda: self.view.set_params(az=-35.0, el=20.0, yaw=0.0, zoom=1.0))
+        b_reset.clicked.connect(lambda: self.view.set_params(az=-35.0, el=20.0, yaw=0.0, zoom=1.0,
+                                                             pan_x=0.0, pan_y=0.0))
         side.addWidget(b_reset)
-        self.b_probe = QPushButton("Probebild rendern")
-        self.b_probe.setObjectName("primary")
+        self.b_probe = QPushButton("Probebild (schnell, Vorschau)")
         self.b_probe.clicked.connect(self._probe)
         side.addWidget(self.b_probe)
+        self.b_render = QPushButton("Bild rendern (4K, fertig)")
+        self.b_render.setObjectName("primary")
+        self.b_render.setToolTip("Genau diese Ansicht sofort als fertiges Bild in den Ausgabeordner rendern")
+        self.b_render.clicked.connect(self._render_now)
+        side.addWidget(self.b_render)
         self.b_save = QPushButton("Ansicht am Auftrag speichern")
         self.b_save.clicked.connect(self._save)
         side.addWidget(self.b_save)
@@ -157,7 +166,7 @@ class CustomViewPage(QWidget):
                 self.status.setText(t.strip() + (f"  ({float(p):.0f} %)" if p.strip() else ""))
 
     def _busy(self, on: bool):
-        for b in (self.b_poses, self.b_probe, self.b_save):
+        for b in (self.b_poses, self.b_probe, self.b_save, self.b_render):
             b.setEnabled(not on)
         if on:
             self.status.setText("Blender startet …")
@@ -208,7 +217,8 @@ class CustomViewPage(QWidget):
     def current(self, name: str) -> dict:
         v = self.view
         return {"name": name, "layout": self.layout_box.currentData(), "yaw": round(v.yaw, 1),
-                "azimuth": round(v.az, 1), "elevation": round(v.el, 1), "zoom": round(v.zoom, 3)}
+                "azimuth": round(v.az, 1), "elevation": round(v.el, 1), "zoom": round(v.zoom, 3),
+                "pan_x": round(v.pan_x, 4), "pan_y": round(v.pan_y, 4)}
 
     def _probe(self):
         j = self.job()
@@ -223,6 +233,36 @@ class CustomViewPage(QWidget):
         self._run(cmd, lambda code: self._show_probe(d / f"{cv['layout']}_probe"
                                                      f"{'' if self.fmt_box.currentText() == '16:9' else '_9x16'}.png",
                                                      code))
+
+    def _render_now(self):
+        """Diese Ansicht als fertiges Bild (Endqualität) in den Ausgabeordner des Auftrags."""
+        j = self.job()
+        if not j or not self.layout_box.currentData():
+            self.status.setText("Erst Auftrag wählen und Lagen berechnen.")
+            return
+        import time as _t
+        name = "bild_" + _t.strftime("%Y%m%d_%H%M%S")
+        cv = self.current(name)
+        fmt = self.fmt_box.currentText()
+        cmd = self._cmd(j, custom_views=[cv], quality="final", format=fmt, video=False)
+        cmd += ["--only-custom", "--samples", "1024"]
+        fname = f"{cv['layout']}_{name}{'' if fmt == '16:9' else '_9x16'}.png"
+        out = core.output_dir_for(self.win.runner.effective(self.win.cfg), j)
+        core.log(f"Bild rendern (eigene Ansicht): {j.name} -> {fname}")
+
+        def done(code):
+            f = next(iter(out.rglob(fname)), None) if out.is_dir() else None
+            self._show_probe(f or Path("-"), code)
+            if f:
+                self.status.setText(f"Fertig: {f.name} (Doppelklick auf das Bild öffnet es)")
+                self._last_image = f
+        self._run(cmd, done)
+
+    def mouseDoubleClickEvent(self, e):
+        f = getattr(self, "_last_image", None)
+        if f and f.is_file() and self.probe.geometry().contains(e.position().toPoint()):
+            import os
+            os.startfile(str(f))
 
     def _show_probe(self, f: Path, code: int):
         if code != 0 or not f.is_file():
@@ -271,7 +311,8 @@ class CustomViewPage(QWidget):
         i = self.layout_box.findData(v["layout"])
         if i >= 0:
             self.layout_box.setCurrentIndex(i)
-        self.view.set_params(az=v["azimuth"], el=v["elevation"], yaw=v["yaw"], zoom=v["zoom"])
+        self.view.set_params(az=v["azimuth"], el=v["elevation"], yaw=v["yaw"], zoom=v["zoom"],
+                             pan_x=v.get("pan_x", 0.0), pan_y=v.get("pan_y", 0.0))
 
     def _delete_saved(self):
         j, it = self.job(), self.saved.currentItem()

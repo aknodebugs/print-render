@@ -16,7 +16,8 @@ from pathlib import Path
 import numpy as np
 
 ELEV_MIN, ELEV_MAX = 2.0, 85.0      # Kamera nie unter die Tischkante, nie exakt senkrecht
-ZOOM_MIN, ZOOM_MAX = 0.6, 3.0
+ZOOM_MIN, ZOOM_MAX = 0.25, 3.0
+PAN_MAX = 0.8                        # Bildausschnitt verschieben: Anteil der Bildbreite/-höhe
 
 
 def sanitize(v: dict, i: int = 1) -> dict:
@@ -29,6 +30,8 @@ def sanitize(v: dict, i: int = 1) -> dict:
         "azimuth": ((float(v.get("azimuth", -35.0)) + 180.0) % 360.0) - 180.0,
         "elevation": min(ELEV_MAX, max(ELEV_MIN, float(v.get("elevation", 20.0)))),
         "zoom": min(ZOOM_MAX, max(ZOOM_MIN, float(v.get("zoom", 1.0)))),
+        "pan_x": min(PAN_MAX, max(-PAN_MAX, float(v.get("pan_x", 0.0)))),
+        "pan_y": min(PAN_MAX, max(-PAN_MAX, float(v.get("pan_y", 0.0)))),
     }
 
 
@@ -90,6 +93,8 @@ def export_poses(objs, layouts: list[str], out_dir: Path, mood: dict, log=print)
         step(f"Lage {LAYOUT_LABELS.get(layout, layout)} berechnen (Physik)", 100 * i / max(len(layouts), 1))
         if not arr.apply(layout, parts, log=log):
             continue
+        import bpy
+        bpy.context.view_layer.update()      # matrix_world erst danach aktuell (sonst alte Lage)
         vis = [o for o in objs if not o.hide_render and o.type == "MESH"]
         vs, fs, off = [], [], 0
         for ob in vis:

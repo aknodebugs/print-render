@@ -49,3 +49,10 @@ def test_render_command_passes_custom_views():
     cmd = core.render_command(cfg, core.Job("a.3mf", s))
     i = cmd.index("--custom-views")
     assert json.loads(cmd[i + 1])[0]["azimuth"] == 10
+
+
+def test_sanitize_pan_is_clamped():
+    from printrender.custom import sanitize
+    v = sanitize({"pan_x": 5, "pan_y": -5, "zoom": 0.1})
+    assert v["pan_x"] == 0.8 and v["pan_y"] == -0.8 and v["zoom"] == 0.25
+    assert sanitize({})["pan_x"] == 0.0
