@@ -301,28 +301,23 @@ class CustomViewPage(QWidget):
                                                      code))
 
     def _render_now(self):
-        """Diese Ansicht als fertiges Bild (Endqualität) in den Ausgabeordner des Auftrags."""
+        """Diese Ansicht als fertiges 4K-Bild: als eigener Auftrag mit Vorrang über die Warteschlange
+        (Fortschritt und Live-Bild auf der Übersicht), danach zur Übersicht springen."""
         j = self.job()
         if not j or not self.layout_box.currentData():
             self.status.setText("Erst Auftrag wählen und Lagen berechnen.")
             return
         import time as _t
         name = "bild_" + _t.strftime("%Y%m%d_%H%M%S")
-        cv = self.current(name)
-        fmt = self.fmt_box.currentText()
-        cmd = self._cmd(j, custom_views=[cv], quality="final", format=fmt, video=False)
-        cmd += ["--only-custom", "--samples", "1024"]
-        fname = f"{cv['layout']}_{name}{'' if fmt == '16:9' else '_9x16'}.png"
-        out = core.output_dir_for(self.win.runner.effective(self.win.cfg), j)
-        core.log(f"Bild rendern (eigene Ansicht): {j.name} -> {fname}")
-
-        def done(code):
-            f = next(iter(out.rglob(fname)), None) if out.is_dir() else None
-            self._show_probe(f or Path("-"), code)
-            if f:
-                self.status.setText(f"Fertig: {f.name} (Doppelklick auf das Bild öffnet es)")
-                self._last_image = f
-        self._run(cmd, done)
+        st = dict(j.settings, what="ansicht", custom_views=[self.current(name)], format=self.fmt_box.currentText(),
+                  quality="final")
+        new = self.win.store.add(j.source, st)
+        new.message = "Bild aus „Eigene Ansicht“"
+        self.win.runner.prioritize([new])
+        core.log(f"Bild rendern (eigene Ansicht): {j.name} -> {name} – über die Warteschlange, sofort")
+        self.status.setText(f"{name} wird gerendert – Fortschritt auf der Übersicht.")
+        self.win._refresh()
+        self.win._goto(0)
 
     def mouseDoubleClickEvent(self, e):
         f = getattr(self, "_last_image", None)
