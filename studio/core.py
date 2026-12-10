@@ -446,6 +446,8 @@ class PowerGate:
         self.own_pid: int | None = None
         self.gpu_others: float | None = None
         self.cpu_others = 0.0
+        self.gpu_own = 0.0             # Last durch print-render selbst (Blender-Prozessbaum)
+        self.cpu_own = 0.0
         self.busy_since = 0.0          # Beginn der aktuellen Lastphase
         self.free_since = time.time()  # Beginn der aktuellen lastfreien Phase
         self.paused_for_load = False
@@ -456,11 +458,13 @@ class PowerGate:
         while not self._stop.is_set():
             pid = self.own_pid
             own = set(system._process_tree(pid)) if pid else set()
-            gpu = system.gpu_busy_by_others(own)             # dauert ~2 s
+            split = system.gpu_split(own)                     # dauert ~2 s
             total = self.cpu.percent()
             mine = self.own_cpu.percent(pid, self.ncpu)
-            self.gpu_others = gpu
+            self.gpu_others = None if split is None else split[0]
+            self.gpu_own = 0.0 if split is None or not pid else split[1]
             self.cpu_others = max(0.0, total - mine)
+            self.cpu_own = mine if pid else 0.0
             self._stop.wait(1.0)
 
     def check(self, cfg: dict, own_running: bool, own_pid: int | None = None) -> tuple[bool, str]:

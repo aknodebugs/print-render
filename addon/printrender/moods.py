@@ -74,7 +74,7 @@ def parse_layouts(spec: str) -> list[str]:
 FORMATS = {"16:9": (16, 9), "9:16": (9, 16), "1:1": (1, 1), "4:5": (4, 5)}
 QUALITY = {   # samples = Obergrenze; adaptive Abtastung hört früher auf, sobald das Rauschen unter der Schwelle liegt
     "preview": {"long_edge": 1920, "samples": 384, "noise": 0.02},
-    "final": {"long_edge": 3840, "samples": 4096, "noise": 0.005},
+    "final": {"long_edge": 3840, "samples": 1024, "noise": 0.01},     # mit OptiX-Entrauschen sauber; 4096 brauchte ~8 min/Bild
 }
 
 

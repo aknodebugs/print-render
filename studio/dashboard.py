@@ -28,7 +28,7 @@ def card(title: str | None = None) -> tuple[QFrame, QVBoxLayout]:
 
 
 class Sparkline(QWidget):
-    """Verlauf von zwei Messreihen (GPU, CPU durch andere Programme) mit Grenzlinie."""
+    """Verlauf von zwei Messreihen (GPU, CPU durch print-render), optional mit Grenzlinie."""
 
     def __init__(self):
         super().__init__()
@@ -50,10 +50,11 @@ class Sparkline(QWidget):
         for frac in (0.0, 0.5, 1.0):
             y = r.bottom() - r.height() * frac
             p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
-        ly = r.bottom() - r.height() * min(1.0, self.limit / 100.0)
-        pen = QPen(QColor(theme.WARN), 1, Qt.DashLine)
-        p.setPen(pen)
-        p.drawLine(QPointF(r.left(), ly), QPointF(r.right(), ly))
+        if self.limit is not None:
+            ly = r.bottom() - r.height() * min(1.0, self.limit / 100.0)
+            pen = QPen(QColor(theme.WARN), 1, Qt.DashLine)
+            p.setPen(pen)
+            p.drawLine(QPointF(r.left(), ly), QPointF(r.right(), ly))
         for name, col in (("cpu", theme.INFO), ("gpu", theme.ACCENT)):
             pts = list(self.series[name])
             if len(pts) < 2:
@@ -307,8 +308,8 @@ class Dashboard(QWidget):
         grid.setSpacing(14)
         self.s_queue = Stat("Warteschlange")
         self.s_done = Stat("Fertig")
-        self.s_gpu = Stat("GPU durch andere")
-        self.s_cpu = Stat("CPU durch andere")
+        self.s_gpu = Stat("GPU durch print-render")
+        self.s_cpu = Stat("CPU durch print-render")
         for i, s in enumerate((self.s_queue, self.s_done, self.s_gpu, self.s_cpu)):
             grid.addWidget(s, 0, i)
         root.addLayout(grid)
@@ -316,12 +317,11 @@ class Dashboard(QWidget):
         # --- Verlauf + zuletzt gerendert
         lower = QHBoxLayout()
         lower.setSpacing(14)
-        c1, v1 = card("Last durch andere Programme (die letzten Minuten)")
+        c1, v1 = card("Last durch print-render (die letzten Minuten)")
         self.spark = Sparkline()
         v1.addWidget(self.spark)
         leg = QLabel(f'<span style="color:{theme.ACCENT}">●</span> GPU &nbsp; '
-                     f'<span style="color:{theme.INFO}">●</span> CPU &nbsp; '
-                     f'<span style="color:{theme.WARN}">- - -</span> Pausengrenze (GPU)')
+                     f'<span style="color:{theme.INFO}">●</span> CPU')
         leg.setObjectName("muted")
         v1.addWidget(leg)
         c2, v2 = card("Zuletzt gerendert")
@@ -643,10 +643,13 @@ class Dashboard(QWidget):
         g = r.gate
         lim = w.cfg["power"]["pause_gpu_percent"]
         gpu = g.gpu_others or 0.0
-        self.s_gpu.set(f"{gpu:.0f} %", f"Pause ab {lim} %", theme.WARN if gpu > lim else None)
         lim_c = w.cfg["power"]["pause_cpu_percent"]
-        self.s_cpu.set(f"{g.cpu_others:.0f} %", f"Pause ab {lim_c} %", theme.WARN if g.cpu_others > lim_c else None)
-        self.spark.push(gpu, g.cpu_others, lim)
+        # angezeigt wird die eigene Last; die der anderen Programme (Pausengrund) steht klein darunter
+        self.s_gpu.set(f"{g.gpu_own:.0f} %", f"andere {gpu:.0f} % · Pause ab {lim} %",
+                       theme.WARN if gpu > lim else None)
+        self.s_cpu.set(f"{g.cpu_own:.0f} %", f"andere {g.cpu_others:.0f} % · Pause ab {lim_c} %",
+                       theme.WARN if g.cpu_others > lim_c else None)
+        self.spark.push(g.gpu_own, g.cpu_own, None)
         imgs = self._recent_images()
         live = self._live(job)
         fresh = bool(live) and self._live_fresh(live)

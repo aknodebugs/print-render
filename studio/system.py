@@ -175,7 +175,13 @@ def set_priority(pid: int, low: bool = True) -> None:
 
 
 def gpu_busy_by_others(own_pids=()) -> float | None:
-    """GPU-Auslastung (%) durch alle Prozesse außer ``own_pids`` – über die Windows-Zähler
+    """GPU-Auslastung (%) durch alle Prozesse außer ``own_pids``."""
+    r = gpu_split(own_pids)
+    return None if r is None else r[0]
+
+
+def gpu_split(own_pids=()) -> tuple[float, float] | None:
+    """GPU-Auslastung (%) (andere Prozesse, ``own_pids``) – über die Windows-Zähler
     „GPU Engine“ (pro Prozess). Es zählen 3D, Compute und Video; None, wenn die Zähler fehlen."""
     import csv
     import io
@@ -184,24 +190,28 @@ def gpu_busy_by_others(own_pids=()) -> float | None:
         out = subprocess.run(["typeperf", r"\GPU Engine(*)\Utilization Percentage", "-sc", "1"],
                              capture_output=True, text=True, errors="replace",
                              creationflags=CREATE_NO_WINDOW, timeout=20).stdout
-        rows = list(csv.reader(io.StringIO(out)))
+        # typeperf beginnt mit einer Leerzeile und endet mit Statuszeilen: nur die breiten Zeilen zählen
+        rows = [r for r in csv.reader(io.StringIO(out)) if len(r) > 1]
         head, vals = rows[0], rows[1]
     except Exception:
         return None
     own = set(own_pids)
     per_engine: dict[str, float] = {}
+    mine: dict[str, float] = {}
     for name, v in zip(head[1:], vals[1:]):
         m = re.search(r"pid_(\d+)_.*?eng_(\d+)_engtype_(\w+)", name)
         if not m:
             continue
         pid, eng, typ = int(m.group(1)), m.group(2), m.group(3)
-        if pid in own or not (typ in ("3D", "VideoEncode", "VideoDecode", "Cuda") or typ.startswith("Compute")):
+        if not (typ in ("3D", "VideoEncode", "VideoDecode", "Cuda") or typ.startswith("Compute")):
             continue
+        d = mine if pid in own else per_engine
         try:
-            per_engine[typ + eng] = per_engine.get(typ + eng, 0.0) + float(v)
+            d[typ + eng] = d.get(typ + eng, 0.0) + float(v)
         except ValueError:
             pass
-    return min(100.0, max(per_engine.values(), default=0.0))
+    return (min(100.0, max(per_engine.values(), default=0.0)),
+            min(100.0, max(mine.values(), default=0.0)))
 
 
 class OwnCpu:
