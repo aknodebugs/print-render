@@ -7,6 +7,7 @@ Optional leichtes Heranfahren zur Mitte des Clips. Ausgabe: MP4 (H.264).
 from __future__ import annotations
 
 import math
+import os
 import time
 from pathlib import Path
 
@@ -140,7 +141,11 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     sc.render.resolution_percentage = 100
     sc.camera = cam
     out_file.parent.mkdir(parents=True, exist_ok=True)
-    _set_video_output(sc, out_file, fps)
+    # erst unter Zwischennamen schreiben: ein abgebrochenes Video darf nicht als fertig gelten (--skip-existing)
+    part = out_file.with_name(out_file.stem + ".teil.mp4")
+    if part.exists():
+        part.unlink()
+    _set_video_output(sc, part, fps)
     t = time.perf_counter()
     from .progress import step
     step(f"Video rendern: {out_file.name} ({n} Frames)")
@@ -163,6 +168,7 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
                 bpy.app.handlers.frame_change_pre.remove(_frame)
     else:
         bpy.ops.render.render(animation=True)
+    os.replace(part, out_file)
     log(f"Video {out_file.name} fertig ({time.perf_counter() - t:.0f} s)")
 
     # aufräumen
