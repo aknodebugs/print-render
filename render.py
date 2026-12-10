@@ -83,6 +83,10 @@ def _args():
     ap.add_argument("--custom-views", default="",
                     help="eigene Ansichten (JSON-Datei oder -Text), z. B. aus dem Studio: "
                          '[{"name":"eigene_1","layout":"upright","yaw":30,"azimuth":-35,"elevation":20,"zoom":1}]')
+    ap.add_argument("--distances", default="normal",
+                    help="Abstandsstufen der Fotos: nah, normal, weit (Komma-Liste, jede Stufe wird gerendert)")
+    ap.add_argument("--distance-var", type=float, default=15.0,
+                    help="zufällige Abstandsänderung je Bild/Video in Prozent (0 = immer gleich)")
     ap.add_argument("--image-dir", default="", help="Bilder hierhin statt in den Ausgabeordner (Probebild)")
     ap.add_argument("--only-custom", action="store_true", help="nur die eigenen Ansichten rendern (kein Video)")
     ap.add_argument("--export-poses", default="", metavar="ORDNER",
@@ -245,6 +249,8 @@ def _render_scene(a, name, root, stats, res) -> int:
     lo, hi = bb.world_bbox(objs)
     print(f"Teilgrösse: {(hi.x - lo.x) * 1000:.1f} x {(hi.y - lo.y) * 1000:.1f} x {(hi.z - lo.z) * 1000:.1f} mm")
 
+    if a.distances.strip().lower() == "all":
+        a.distances = "nah,normal,weit"
     if a.export_poses:
         from printrender import custom
         mood = apply_overrides(load_mood(a.mood), a.exposure, a.light, a.accent, a.fstop)
@@ -276,7 +282,8 @@ def _render_scene(a, name, root, stats, res) -> int:
                     continue
                 video.render_turntable(objs, mood, layout, fmt, a.quality,
                                        out / f"turntable_{layout}{suffix}.mp4", seconds=a.seconds,
-                                       fps=a.fps, push_in=a.push_in, samples=a.samples)
+                                       fps=a.fps, push_in=a.push_in, samples=a.samples,
+                                       distance_var=a.distance_var / 100.0, distances=a.distances)
             print(f"Video(s) in {time.perf_counter() - t2:.0f} s")
             if not a.with_images:
                 return 0
@@ -284,7 +291,9 @@ def _render_scene(a, name, root, stats, res) -> int:
         files = scene.render_views(objs, mood, layouts, views, formats, a.quality, out,
                                    seam_mm=bb.seam_point_mm(res.paths) if stats["offset_mm"] is not None else None,
                                    offset_mm=stats["offset_mm"], samples=a.samples,
-                                   skip_existing=a.skip_existing, custom=cviews)
+                                   skip_existing=a.skip_existing, custom=cviews,
+                                   distances=[d.strip() for d in a.distances.split(",") if d.strip()],
+                                   distance_var=a.distance_var / 100.0)
         print(f"{len(files)} Bild(er) in {time.perf_counter() - t2:.1f} s")
 
     if a.save_blend:

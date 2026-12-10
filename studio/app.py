@@ -32,6 +32,7 @@ LAYOUTS = {"upright": "wie gedruckt", "lean": "angelehnt", "stacked": "aufgelegt
 VIEWS = {"three_quarter": "3/4 vorne", "three_quarter_back": "3/4 hinten", "front": "vorne", "back": "hinten",
          "left": "links", "right": "rechts", "top": "oben", "detail": "Detail Schichten", "seam": "Naht"}
 FORMATS = ["16:9", "9:16", "1:1", "4:5"]
+DISTANCES = {"nah": "nah", "normal": "normal", "weit": "weit"}
 PRINTERS = ["X1C", "X1E", "P1S", "P1P", "P2S", "A1", "A1M", "A2L", "H2D", "H2S", "H2C", "X2D"]
 STATE_COLOURS = {"läuft": "#5BD16A", "pausiert": "#F2B33D", "fertig": "#9AA0A6", "fehler": "#FF6B6B",
                  "abgebrochen": "#7A7D85", "wartend": "#6FA8FF"}
@@ -99,6 +100,12 @@ class RenderSettings(QWidget):
         self.layouts = Checks(LAYOUTS)
         self.views = Checks(VIEWS)
         self.formats = Checks(FORMATS, cols=4)
+        self.distances = Checks(DISTANCES)
+        self.dist_var = QSpinBox()
+        self.dist_var.setRange(0, 40)
+        self.dist_var.setSuffix(" %")
+        self.dist_var.setToolTip("Jedes Bild und Video bekommt zusätzlich einen zufälligen Abstand (± so viel), "
+                                 "damit nicht alles aus derselben Entfernung fotografiert wirkt. 0 = aus.")
         self.quality = QComboBox()
         self.quality.addItem("Vorschau (1920 px, schnell)", "preview")
         self.quality.addItem("Final (3840 px)", "final")
@@ -128,6 +135,13 @@ class RenderSettings(QWidget):
         f.addRow("Anordnungen", self.layouts)
         f.addRow("Perspektiven", self.views)
         f.addRow("Formate", self.formats)
+        f.addRow("Abstände", self.distances)
+        f.addRow("Abstand zufällig ±", self.dist_var)
+        dh = QLabel("Jede gewählte Stufe wird als eigenes Foto gerendert (mehr Stufen = mehr Bilder). "
+                    "Im Video fährt die Kamera zwischen der weitesten und der nächsten Stufe.")
+        dh.setWordWrap(True)
+        dh.setObjectName("pagesub")
+        f.addRow("", dh)
         f.addRow("Qualität", self.quality)
         self.video = QCheckBox("Kamerafahrt (Video) zusätzlich zu den Bildern")
         f.addRow("", self.video)
@@ -147,6 +161,8 @@ class RenderSettings(QWidget):
         self.layouts.set(s["layouts"])
         self.views.set(s["views"])
         self.formats.set(s["format"])
+        self.distances.set(s.get("distances") or "normal")
+        self.dist_var.setValue(int(s.get("distance_var", 15)))
         self.quality.setCurrentIndex(max(0, self.quality.findData(s["quality"])))
         self.video.setChecked(bool(s.get("video")))
         self.printer.setCurrentText(s["printer"])
@@ -162,6 +178,7 @@ class RenderSettings(QWidget):
                 "bed": self.bed.currentData(), "layouts": self.layouts.get() or "all",
                 "views": self.views.get() or "three_quarter", "format": self.formats.get() or "16:9",
                 "quality": self.quality.currentData(), "video": self.video.isChecked(),
+                "distances": self.distances.get() or "normal", "distance_var": self.dist_var.value(),
                 "printer": self.printer.currentText(), "nozzle": float(self.nozzle.currentText()),
                 "layer_height": round(self.layer.value(), 2), "process": self.process.currentText(),
                 "walls": self.walls.value() or None, "infill": None if self.infill.value() < 0 else self.infill.value(),

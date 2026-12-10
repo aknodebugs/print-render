@@ -72,7 +72,8 @@ def _set_video_output(sc, path: Path, fps: int):
 def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_file: Path,
                      seconds: float = 8.0, fps: int = 30, elevation: float = 18.0,
                      push_in: float = 0.15, start_azimuth: float = -35.0,
-                     samples: int | None = None, log=print) -> Path | None:
+                     samples: int | None = None, log=print, distance_var: float = 0.0,
+                     distances: str = "normal") -> Path | None:
     sc = bpy.context.scene
     parts = arr.prepare(objs)
     if not arr.apply(layout, parts, log=log):
@@ -84,6 +85,19 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     aspect = res[0] / res[1]
     lens = mood["lens_mm"]
     dist = _orbit_distance(lo, hi, elevation, lens, aspect)
+    # Abstand: Stufen aus --distances; mehrere Stufen = Kamera fährt im Lauf der Runde von weit nach nah
+    # und zurück. Dazu je Video ein zufälliger Grundabstand (reproduzierbar über den Dateinamen).
+    import zlib
+
+    import numpy as np
+
+    from .scene import DISTANCES
+    facs = [DISTANCES[d.strip()] for d in distances.split(",") if d.strip() in DISTANCES] or [1.0]
+    rnd = 1 + distance_var * np.random.default_rng(zlib.crc32(out_file.name.encode("utf-8"))).uniform(-1, 1)
+    far = max(facs) * rnd
+    near = min(facs) * rnd * (1 - push_in)
+    near, far = max(0.9, near), max(0.9, far)        # Teil bleibt immer ganz im Bild
+    log(f"Video-Abstand: {far:.2f}× -> {near:.2f}× des Grundabstands")
 
     # Drehpunkt in der Teilmitte; Kamera und Umgebung hängen daran und drehen gemeinsam
     pivot = bpy.data.objects.new("orbit_pivot", None)
@@ -110,7 +124,7 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
         r = (hi - lo).length / 2
         f = lens / 1000.0
         coc = 0.036 / max(res) * 1.0
-        s_ = dist * (1 - push_in)
+        s_ = dist * near
         need = max(f * f * r / (coc * d * max(s_ - f, 1e-6)) for d in (s_ - r * 0.8, s_ + r * 0.8))
         cam.data.dof.aperture_fstop = float(min(22.0, max(dof.get("fstop", 5.6), need)))
     track = cam.constraints.new("TRACK_TO")
@@ -129,7 +143,7 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     z_off = target.z
     for k in range(9):
         f = 1 + round(n * k / 8)
-        s = 1.0 - push_in * 0.5 * (1 - math.cos(2 * math.pi * k / 8))
+        s = far - (far - near) * 0.5 * (1 - math.cos(2 * math.pi * k / 8))
         cam.location = Vector((d0.x, d0.y, 0)) * dist * s + Vector((0, 0, z_off + d0.z * dist * s))
         cam.keyframe_insert("location", frame=f)
     for fc in _fcurves(pivot):

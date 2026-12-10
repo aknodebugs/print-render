@@ -266,6 +266,10 @@ VARIATION = {           # Standard; im Mood unter "variation" änderbar, {"enabl
 }
 
 
+# Abstandsstufen: Faktor auf den Bildrand (kleiner = Kamera näher am Teil)
+DISTANCES = {"nah": 0.72, "normal": 1.0, "weit": 1.6}
+
+
 def variation(mood: dict, key: str) -> dict:
     """Kleine, natürliche Abweichung je Bild, wie beim Fotografen von Hand: nie exakt gleich, aber
     reproduzierbar (gleiche Datei + Ansicht -> gleiche Abweichung)."""
@@ -322,7 +326,8 @@ def _varied_view(view: View, v: dict) -> View:
 def render_views(objs, mood: dict, layouts: list[str], views: list[View], formats: list[str],
                  quality: str, out_dir: Path, seam_mm=None, offset_mm=None,
                  samples: int | None = None, log=print, skip_existing: bool = False,
-                 custom: list[dict] | None = None) -> list[Path]:
+                 custom: list[dict] | None = None, distances: list[str] | None = None,
+                 distance_var: float = 0.15) -> list[Path]:
     """Anordnungen × Ansichten × Formate rendern. Rückgabe: geschriebene Dateien.
     skip_existing: vorhandene Bilder nicht neu rechnen (Fortsetzen nach Abbruch).
 
@@ -333,7 +338,9 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
     spp = samples or QUALITY[quality]["samples"]
     parts = arr.prepare(objs)
     written = []
-    n_plan = sum(len(formats) for layout in layouts for view in views
+    distances = [d for d in (distances or ["normal"]) if d in DISTANCES] or ["normal"]
+    levels = lambda view: distances if view.kind == "full" else ["normal"]  # noqa: E731
+    n_plan = sum(len(formats) * len(levels(view)) for layout in layouts for view in views
                  if not (view.kind in ("detail", "seam") and layout != "upright")
                  and not (view.kind == "seam" and seam_mm is None))
     custom = custom or []
@@ -358,7 +365,7 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
         for view in (views if layout in std_layouts else []):
             if view.kind in ("detail", "seam") and layout != "upright":
                 continue
-            for fmt in formats:
+            for level, fmt in [(lv, fm) for lv in levels(view) for fm in formats]:
                 res = resolution(fmt, quality)
                 aspect = res[0] / res[1]
                 seam_fn = None
@@ -366,7 +373,8 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                     if seam_mm is None:
                         continue
                     seam_fn = lambda: bb.seam_camera(seam_mm, offset_mm, lo, hi)  # noqa: E731
-                var = variation(mood, f"{out_dir.parent.name}|{layout}|{view.key}|{fmt}")
+                vkey = f"{out_dir.parent.name}|{layout}|{view.key}|{fmt}" + ("" if level == "normal" else "|" + level)
+                var = variation(mood, vkey)
                 full = view.kind == "full"
                 v_view = _varied_view(view, var) if full else view
                 lens = mood["lens_mm"] * (1 + var["lens"]) if full else mood["lens_mm"]
@@ -376,6 +384,11 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                     # mehr vom Zimmer sichtbar). Bezug: 100 mm grosses Teil.
                     size_m = max((hi - lo).length, 1e-3)
                     margin *= min(1.4, max(0.85, (size_m / 0.1) ** 0.18))
+                    # Abstand: Stufe (nah/normal/weit) und zufällig je Bild, wie ein Fotograf, der mal
+                    # einen Schritt näher rangeht. Das Teil bleibt immer ganz im Bild.
+                    rd = np.random.default_rng(zlib.crc32(("dist|" + vkey).encode("utf-8")))
+                    margin *= DISTANCES[level] * (1 + distance_var * rd.uniform(-1, 1))
+                    margin = max(margin, 1.06)
                 cam = view_camera(v_view, visible, lo, hi, lens, aspect, seam_fn, margin)
                 if cam is None:
                     continue
@@ -390,7 +403,7 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                     # Objektivverschiebung: Teil tiefer im Bild, mehr Hintergrund/Deko sichtbar
                     # (Blender misst die Verschiebung an der längeren Bildkante; hier: Anteil der Bildhöhe)
                     cam.data.shift_y = mood.get("frame_shift", 0.0) * res[1] / max(res)
-                suffix = "" if fmt == "16:9" else "_" + fmt.replace(":", "x")
+                suffix = ("" if level == "normal" else "_" + level) + ("" if fmt == "16:9" else "_" + fmt.replace(":", "x"))
                 f = out_dir / f"{layout}_{view.key}{suffix}.png"
                 if skip_existing and f.is_file() and f.stat().st_size > 0:
                     log(f"Bild {f.name:<34} vorhanden, übersprungen")

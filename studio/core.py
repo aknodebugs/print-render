@@ -109,6 +109,7 @@ DEFAULT_CONFIG = {
         "mood": "gaming", "filament": "ASA-CF/Schwarz", "bed": "auto", "layouts": "all",
         "views": "three_quarter,three_quarter_back,front,left,top,detail", "format": "16:9,9:16",
         "quality": "final", "video": True,
+        "distances": "nah,normal,weit", "distance_var": 15,
         "printer": "X1C", "nozzle": 0.4, "layer_height": 0.2, "process": "", "walls": None, "infill": None,
         "extra": "",
     },
@@ -503,6 +504,7 @@ def render_command(cfg: dict, job: Job, source: str | None = None) -> list[str]:
         cmd += ["--infill", str(s["infill"])]
     for kv in (s.get("extra") or "").split():
         cmd += ["--set", kv]
+    cmd += ["--distances", s.get("distances") or "normal", "--distance-var", str(s.get("distance_var", 15))]
     if s.get("custom_views"):
         cmd += ["--custom-views", json.dumps(s["custom_views"], separators=(",", ":"))]
     return cmd
