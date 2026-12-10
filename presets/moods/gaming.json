@@ -3,7 +3,7 @@
   "notes": "Dunkles Zimmer, schwarz gebeizter Holztisch (Teil liegt direkt auf der Platte, Maserung und Gebrauchsspuren sichtbar), LED-Streifen an der Wand. Hauptlicht seitlich wie eine Schreibtischlampe (klarer Schlagschatten), wenig Fuell- und Umgebungslicht. Pink/Lila-Kantenlicht setzt farbige Reflexe aufs Teil. Farben mit --accent aenderbar.",
   "lens_mm": 50,
   "zoom_mm": [28, 75],
-  "exposure": 0.45,
+  "exposure": 0.75,
   "look": "AgX - Medium High Contrast",
   "dof": {
     "fstop": 8.0,
@@ -35,7 +35,7 @@
         "z": 0.004,
         "length": 2.0,
         "colour": "accent1",
-        "strength": 900
+        "strength": 1300
       },
       {
         "type": "led",
@@ -46,13 +46,13 @@
         "z": 0.75,
         "length": 1.6,
         "colour": "accent2",
-        "strength": 250
+        "strength": 380
       }
     ]
   },
   "world": {
     "hdri": "neon_photostudio",
-    "strength": 0.35,
+    "strength": 0.5,
     "rotation": 0
   },
   "lights": [
@@ -74,7 +74,7 @@
         -0.8,
         0.4
       ],
-      "power": 7.0,
+      "power": 10.0,
       "size": 1.5,
       "colour": "accent1"
     },
