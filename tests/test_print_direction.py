@@ -48,3 +48,18 @@ def test_user_pause_survives_restart(tmp_path, monkeypatch):
     assert r2.user_paused
     r2.user_paused = False
     assert not (tmp_path / "pausiert").exists()
+
+
+def test_to_front_puts_dropped_jobs_next(monkeypatch):
+    from studio import core
+    st = core.JobStore.__new__(core.JobStore)
+    import threading
+    st.lock = threading.RLock()
+    st.save = lambda: None
+    run, a, b, new = (core.Job(n, {}) for n in ("run.stl", "a.stl", "b.stl", "neu.stl"))
+    run.state = "läuft"
+    st.jobs = [run, a, b, new]
+    st.to_front([new])
+    assert [j.source for j in st.jobs] == ["neu.stl", "run.stl", "a.stl", "b.stl"]
+    assert new.state == "wartend" and run.state == "läuft"
+    assert next(j for j in st.jobs if j.state == "wartend") is new

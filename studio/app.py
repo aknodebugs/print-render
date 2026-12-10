@@ -11,8 +11,8 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
                                QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
@@ -194,6 +194,76 @@ class RenderSettings(QWidget):
                 "extra": self.extra.text().strip()}
 
 
+class DropOverlay(QWidget):
+    """Erscheint beim Hineinziehen von Dateien: links "Mit Vorrang", rechts "Hinten anstellen".
+    Strg gedrückt halten = immer mit Vorrang."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.setAcceptDrops(True)
+        self.hot = None
+        self.hide()
+
+    def _zone(self, e) -> str:
+        if e.modifiers() & Qt.ControlModifier:
+            return "front"
+        return "front" if e.position().x() < self.width() / 2 else "back"
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+            self.hot = self._zone(e)
+            self.update()
+
+    def dragMoveEvent(self, e):
+        e.acceptProposedAction()
+        z = self._zone(e)
+        if z != self.hot:
+            self.hot = z
+            self.update()
+
+    def dragLeaveEvent(self, e):
+        self.hide()
+
+    def dropEvent(self, e):
+        z = self._zone(e)
+        self.hide()
+        paths = [u.toLocalFile() for u in e.mimeData().urls()]
+        e.acceptProposedAction()
+        # erst nach dem Ablegen hinzufügen (Duplikat-Hinweise sind modal)
+        QTimer.singleShot(0, lambda: self.win._add(paths, front=(z == "front")))
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.fillRect(self.rect(), QColor(10, 10, 14, 215))
+        w, h, m = self.width(), self.height(), 24
+        zones = [("front", "Mit Vorrang", "als Nächstes rendern  ·  der laufende Auftrag wird noch fertig", "#8B5CF6"),
+                 ("back", "Hinten anstellen", "normal in die Warteschlange", "#5B6270")]
+        for i, (key, title, sub, col) in enumerate(zones):
+            r = QRectF(m + i * w / 2, m, w / 2 - 1.5 * m, h - 2 * m)
+            hot = key == self.hot
+            c = QColor(col)
+            c.setAlpha(110 if hot else 40)
+            p.setBrush(c)
+            pen = QPen(QColor(col), 3 if hot else 1.5, Qt.SolidLine if hot else Qt.DashLine)
+            p.setPen(pen)
+            p.drawRoundedRect(r, 18, 18)
+            p.setPen(QColor("#FFFFFF" if hot else "#B8BCC6"))
+            f = p.font()
+            f.setPointSizeF(22)
+            f.setBold(True)
+            p.setFont(f)
+            p.drawText(r.adjusted(0, 0, 0, -40), Qt.AlignCenter, title)
+            f.setPointSizeF(11)
+            f.setBold(False)
+            p.setFont(f)
+            p.drawText(r.adjusted(0, 70, 0, 0), Qt.AlignCenter, sub)
+        p.setPen(QColor("#9AA0A6"))
+        p.drawText(QRectF(0, h - m - 2, w, m), Qt.AlignCenter, "Tipp: Strg gedrückt halten = immer mit Vorrang")
+
+
 class MainWindow(QMainWindow):
     def __init__(self, store: core.JobStore, runner: core.Runner, bridge: Bridge):
         super().__init__()
@@ -203,6 +273,7 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(_icon())
         self.resize(1180, 760)
         self.setAcceptDrops(True)
+        self.drop_overlay = DropOverlay(self)
         self.dashboard = Dashboard(self)
         pages = [("Übersicht", "Status und letzte Bilder", self.dashboard),
                  ("Aufträge", "Warteschlange und Dateien", self._jobs_tab()),
@@ -357,13 +428,22 @@ class MainWindow(QMainWindow):
         with self.store.lock:
             return [self.store.jobs[r] for r in rows if r < len(self.store.jobs)]
 
-    def _add(self, paths, now=False):
+    def _add(self, paths, now=False, front=False):
         """Dateien oder Ordner (mit allen Unterordnern); Duplikate werden übersprungen.
-        now=True (Knopf "Datei"): die gewählten Dateien sofort rendern, alles andere rückt nach hinten."""
+        now=True (Knopf "Datei"): die gewählten Dateien sofort rendern, alles andere rückt nach hinten.
+        front=True (Ablegen auf "Mit Vorrang"): an die Spitze der Warteschlange, ohne den laufenden
+        Auftrag zu unterbrechen."""
         cfg = core.load_config()
         files = core.collect(paths, exclude=cfg["watch"]["exclude"])
         new, skipped = core.dedupe(files, self.store)
         added = [self.store.add(f, self.settings.value()) for f in new]
+        if front:
+            fps = {core.fingerprint(f) for f, _ in skipped} - {""}
+            with self.store.lock:
+                added += [j for j in self.store.jobs if j.content in fps and j.state in ("wartend", "pausiert")
+                          and j is not self.runner.job and all(j is not a for a in added)]
+            if added:
+                self.store.to_front(added)
         if now:
             # schon wartende Duplikate der gewählten Dateien ebenfalls vorziehen
             fps = {core.fingerprint(f) for f, _ in skipped} - {""}
@@ -374,7 +454,7 @@ class MainWindow(QMainWindow):
                 self.runner.prioritize(added)
         for f, why in skipped:
             core.log(f"Übersprungen: {f} – {why}")
-        msg = f"{len(new)} Auftrag/Aufträge hinzugefügt"
+        msg = f"{len(new)} Auftrag/Aufträge hinzugefügt" + (" – mit Vorrang (als Nächstes)" if front else "")
         if skipped:
             msg += f", {len(skipped)} Duplikat(e) übersprungen (Details im Protokoll)"
         self.status.setText(msg)
@@ -398,9 +478,9 @@ class MainWindow(QMainWindow):
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
             e.acceptProposedAction()
-
-    def dropEvent(self, e):
-        self._add([u.toLocalFile() for u in e.mimeData().urls()])
+            self.drop_overlay.setGeometry(self.rect())
+            self.drop_overlay.show()
+            self.drop_overlay.raise_()
 
     def _force(self):
         self.runner.user_paused = False

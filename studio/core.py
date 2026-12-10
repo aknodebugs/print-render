@@ -238,6 +238,18 @@ class JobStore:
             self.save()
             return j
 
+    def to_front(self, jobs: list[Job]) -> None:
+        """Aufträge an die Spitze der Warteschlange (Vorrang). Der laufende Auftrag wird nicht
+        unterbrochen – die Aufträge kommen direkt danach dran, in der angegebenen Reihenfolge."""
+        with self.lock:
+            ids = {id(j) for j in jobs}
+            for j in jobs:
+                if j.state in ("wartend", "pausiert", "abgebrochen", "fehler"):
+                    j.state = "wartend"
+                j.message = "Vorrang"
+            self.jobs[:] = list(jobs) + [j for j in self.jobs if id(j) not in ids]
+            self.save()
+
     def next_waiting(self) -> Job | None:
         with self.lock:
             return next((j for j in self.jobs if j.state == "wartend"), None)
