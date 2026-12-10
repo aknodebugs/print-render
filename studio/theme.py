@@ -105,6 +105,8 @@ def apply(app: QApplication):
                    color: {TEXT}; }}
     QPushButton:hover {{ background: #292C35; border-color: #343845; }}
     QPushButton:pressed {{ background: {ACCENT}; border-color: {ACCENT}; }}
+    QPushButton#seg:checked {{ background: {ACCENT}; border-color: {ACCENT}; color: white; font-weight: 600; }}
+    QPushButton#tool {{ padding: 6px 4px; font-size: 15px; }}
     QPushButton:disabled {{ color: #5C606B; background: {CARD}; }}
     QPushButton#primary {{ border: 0; color: white; font-weight: 600;
         background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {ACCENT}, stop:1 {ACCENT2}); }}

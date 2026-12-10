@@ -237,13 +237,9 @@ class Dashboard(QWidget):
         root.addWidget(hero)
 
         # --- Warteschlange: was als Nächstes drankommt (neu Hineingezogenes sofort sichtbar)
-        qc, qv = card("Als Nächstes")
-        self.queue_rows = QLabel("")
-        self.queue_rows.setTextFormat(Qt.RichText)
-        self.queue_rows.setWordWrap(True)
-        qv.addWidget(self.queue_rows)
-        self.queue_card = qc
-        root.addWidget(qc)
+        from .queue_panel import QueuePanel
+        self.queue_panel = QueuePanel(win)
+        root.addWidget(self.queue_panel)
 
         # --- Kennzahlen
         grid = QGridLayout()
@@ -416,37 +412,6 @@ class Dashboard(QWidget):
         self._recent = [p for _, p in found[:n]]
         return self._recent
 
-    NEW_SECONDS = 180        # so lange gilt ein Auftrag als "neu" (hervorgehoben)
-    QUEUE_ROWS = 6
-
-    def _queue(self, jobs, current):
-        """Die nächsten wartenden Aufträge in Reihenfolge; frisch Hinzugefügtes hervorgehoben."""
-        from html import escape
-        wait = [j for j in jobs if j.state in ("wartend", "pausiert") and j is not current]
-        if not wait:
-            self.queue_card.hide()
-            return
-        self.queue_card.show()
-        now = time.time()
-        rows = []
-        for i, j in enumerate(wait[: self.QUEUE_ROWS], 1):
-            new = now - j.added < self.NEW_SECONDS
-            tags = ""
-            if j.message == "Vorrang":
-                tags += f' <span style="background:{theme.ACCENT}; color:white;">&nbsp;Vorrang&nbsp;</span>'
-            if new:
-                tags += f' <span style="background:{theme.INFO}; color:#0b0b0f;">&nbsp;neu&nbsp;</span>'
-            col = theme.TEXT if (new or i == 1) else theme.MUTED
-            weight = "600" if new else "400"
-            rows.append(f'<tr><td style="color:{theme.MUTED}; padding-right:10px;">{i}.</td>'
-                        f'<td style="color:{col}; font-weight:{weight};">{escape(j.name)}{tags}</td></tr>')
-        more = len(wait) - self.QUEUE_ROWS
-        foot = (f'<div style="color:{theme.MUTED}; margin-top:4px;">… und {more} weitere (Seite „Aufträge“)</div>'
-                if more > 0 else "")
-        html = f'<table cellspacing="0" cellpadding="2">{"".join(rows)}</table>{foot}'
-        if html != self.queue_rows.text():
-            self.queue_rows.setText(html)
-
     def refresh(self):
         w = self.win
         r = w.runner
@@ -474,7 +439,7 @@ class Dashboard(QWidget):
         self._progress(job)
         self.b_pause.setText("Fortsetzen" if r.user_paused else "Pause")
         self.s_queue.set(str(waiting), "wartend")
-        self._queue(jobs, job)
+        self.queue_panel.update_jobs(jobs, job)
         self.s_done.set(str(done), f"{images} Bilder")
         g = r.gate
         lim = w.cfg["power"]["pause_gpu_percent"]

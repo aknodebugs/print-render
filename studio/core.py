@@ -495,6 +495,19 @@ class PowerGate:
 
 # --------------------------------------------------------------------------- Ausführung
 
+WHAT = {"alles": "Bilder + Video", "bilder": "Nur Bilder", "video": "Nur Video", "ansicht": "Nur diese Ansicht"}
+
+
+def render_what(s: dict) -> str:
+    """Was für einen Auftrag gerendert wird: alles | bilder | video | ansicht (nur eigene Ansicht(en))."""
+    w = s.get("what")
+    if w == "ansicht" and not s.get("custom_views"):
+        w = "bilder"                       # ohne gespeicherte Ansicht gäbe es nichts zu rendern
+    if w in WHAT:
+        return w
+    return "alles" if s.get("video") else "bilder"
+
+
 def render_command(cfg: dict, job: Job, source: str | None = None) -> list[str]:
     s = job.settings
     # --python-exit-code: ein Python-Fehler im Skript beendet Blender mit 1 statt 0 (sonst "fertig" ohne Bilder)
@@ -503,8 +516,14 @@ def render_command(cfg: dict, job: Job, source: str | None = None) -> list[str]:
            "--mood", s["mood"], "--layouts", s["layouts"], "--views", s["views"],
            "--format", s["format"], "--quality", s["quality"], "--bed", s["bed"],
            "--printer", s["printer"], "--nozzle", str(s["nozzle"])]
-    if s.get("video"):
-        cmd += ["--video", "turntable", "--with-images", "--video-layout", s.get("video_layout") or "stable"]
+    what = render_what(s)
+    vlay = ["--video-layout", s.get("video_layout") or "stable"]
+    if what == "alles":
+        cmd += ["--video", "turntable", "--with-images"] + vlay
+    elif what == "video":
+        cmd += ["--video", "turntable"] + vlay
+    elif what == "ansicht":
+        cmd += ["--only-custom"]
     if s.get("filament"):
         cmd += ["--filament", s["filament"]]
     if s.get("layer_height"):

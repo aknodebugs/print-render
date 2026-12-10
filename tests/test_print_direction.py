@@ -63,3 +63,21 @@ def test_to_front_puts_dropped_jobs_next(monkeypatch):
     assert [j.source for j in st.jobs] == ["neu.stl", "run.stl", "a.stl", "b.stl"]
     assert new.state == "wartend" and run.state == "läuft"
     assert next(j for j in st.jobs if j.state == "wartend") is new
+
+
+def test_render_what_modes():
+    from studio import core
+    cfg = dict(core.DEFAULT_CONFIG, blender="blender", output="out")
+    base = dict(core.DEFAULT_CONFIG["render"])
+
+    def cmd(**kw):
+        return core.render_command(cfg, core.Job("a.stl", dict(base, **kw)))
+    c = cmd(what="alles")
+    assert "--video" in c and "--with-images" in c
+    c = cmd(what="video")
+    assert "--video" in c and "--with-images" not in c
+    c = cmd(what="bilder")
+    assert "--video" not in c
+    c = cmd(what="ansicht", custom_views=[{"name": "ansicht", "layout": "upright"}])
+    assert "--only-custom" in c and "--video" not in c
+    assert "--only-custom" not in cmd(what="ansicht")          # ohne Ansicht -> normale Bilder
