@@ -36,7 +36,7 @@ def convert(src: str, dst: str, deflection: float = 0.005, angle: float = 0.05) 
     r.TransferRoots()
     shape = r.OneShape()
     # relative=False: Sehnenfehler absolut in mm; fein genug, dass Rundungen im G-Code rund bleiben
-    BRepMesh_IncrementalMesh(shape, deflection, False, angle, True)
+    shape = _mesh(shape, deflection, angle)
     if not _write(shape, dst):
         print("FEHLER: STL konnte nicht geschrieben werden", file=sys.stderr)
         return 3
@@ -75,7 +75,7 @@ def split(src: str, out_dir: str, deflection: float = 0.005, angle: float = 0.05
         used[name] = used.get(name, 0) + 1
         if used[name] > 1:
             name = f"{name}_{used[name]}"
-        BRepMesh_IncrementalMesh(solid, deflection, False, angle, True)
+        solid = _mesh(solid, deflection, angle)
         f = out / f"{name}.stl"
         if not _write(solid, f):
             print(f"FEHLER: {f} nicht geschrieben", file=sys.stderr)
@@ -85,6 +85,39 @@ def split(src: str, out_dir: str, deflection: float = 0.005, angle: float = 0.05
                                                   ensure_ascii=False), encoding="utf-8")
     print(f"{len(parts)} Körper: " + ", ".join(f"{p['name']} ({p['kind']})" for p in parts))
     return 0
+
+
+def _untriangulated(shape) -> int:
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+    n, e = 0, TopExp_Explorer(shape, TopAbs_FACE)
+    while e.More():
+        if BRep_Tool.Triangulation_s(TopoDS.Face(e.Current()), TopLoc_Location()) is None:
+            n += 1
+        e.Next()
+    return n
+
+
+def _mesh(shape, deflection: float, angle: float):
+    """Vernetzen. Manche Flächen (z. B. Kegel mit Naht) kann OpenCASCADE nicht direkt triangulieren –
+    dann fehlen sie im STL, das Netz hat Löcher und Bambu Studio bricht das Slicen ab. In dem Fall die
+    Geometrie in NURBS umwandeln (gleiche Form, allgemeine Flächen) und neu vernetzen."""
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    BRepMesh_IncrementalMesh(shape, deflection, False, angle, True)
+    bad = _untriangulated(shape)
+    if bad:
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
+        nb = BRepBuilderAPI_NurbsConvert(shape, True).Shape()
+        BRepMesh_IncrementalMesh(nb, deflection, False, angle, True)
+        left = _untriangulated(nb)
+        print(f"Hinweis: {bad} Fläche(n) nicht vernetzbar – als NURBS neu vernetzt"
+              + (f" ({left} weiterhin fehlerhaft)" if left else ""))
+        if left < bad:
+            return nb
+    return shape
 
 
 def _write(shape, dst) -> bool:

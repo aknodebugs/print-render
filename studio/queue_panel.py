@@ -163,8 +163,21 @@ class JobEditor(QFrame):
         side.addStretch(1)
         sw = QWidget()
         sw.setLayout(side)
+        # Seitenleiste scrollt, statt Knöpfe zusammenzuquetschen, wenn das Fenster niedrig ist
+        from PySide6.QtWidgets import QScrollArea
+        for b in sw.findChildren(QPushButton):
+            b.setMinimumHeight(30)
+        for c in sw.findChildren(QComboBox):
+            c.setMinimumHeight(30)
         sw.setFixedWidth(250)
-        root.addWidget(sw)
+        sa = QScrollArea()
+        sa.setWidget(sw)
+        sa.setWidgetResizable(True)
+        sa.setFrameShape(QFrame.NoFrame)
+        sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sa.setFixedWidth(266)
+        sa.setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }")
+        root.addWidget(sa)
         self._enable(False)
 
     @staticmethod
@@ -295,6 +308,7 @@ class JobEditor(QFrame):
 
     def _read(self):
         txt = bytes(self.proc.readAllStandardOutput()).decode("utf-8", "replace")
+        self._tail = (getattr(self, "_tail", []) + txt.splitlines())[-40:]   # für das Protokoll bei Fehlern
         for line in txt.splitlines():
             if line.startswith("Schritt:") and self.proc_job is self.job:
                 t, _, p = line[8:].partition("|")
@@ -304,11 +318,15 @@ class JobEditor(QFrame):
 
     def _computed(self, job, d, code):
         self.proc_job = None
+        self._tail, tail_all = [], getattr(self, "_tail", [])
         if job is self.job:
             if code == 0 and (d / "poses.json").is_file():
                 self._load_poses(d)
             else:
-                self.view.message = "3D-Vorschau fehlgeschlagen (Details im Protokoll)"
+                tail = [l for l in tail_all if l.strip()]
+                err = next((l for l in reversed(tail) if "FEHLER" in l or "Error" in l), tail[-1] if tail else "")
+                core.log(f"3D-Vorschau fehlgeschlagen für {job.name} (Code {code}): " + " | ".join(tail[-12:]))
+                self.view.message = "3D-Vorschau fehlgeschlagen: " + (err.strip()[:110] or "siehe Protokoll")
                 self.view.update()
         elif self.job and not (POSE_DIR / _key(self.job) / "poses.json").is_file():
             self._compute(self.job)
