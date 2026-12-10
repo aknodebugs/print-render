@@ -489,6 +489,31 @@ class Runner(threading.Thread):
                 pass
             self.proc.kill()
 
+    def prioritize(self, jobs: list[Job]) -> None:
+        """Knopf "Jetzt rendern" mit Auswahl: diese Aufträge ganz nach vorn und sofort starten.
+        Ein anderer laufender Auftrag wird unterbrochen und kommt direkt danach wieder dran
+        (--skip-existing: fertige Bilder bleiben, nur das angefangene Bild wird neu gerendert)."""
+        jobs = [j for j in jobs if j is not self.job or self.paused_since]
+        if not jobs:
+            self.user_paused, self.force_run = False, True
+            return
+        cur = self.job
+        interrupt = cur is not None and all(j is not cur for j in jobs)
+        with self.store.lock:
+            for j in jobs:
+                if j is not cur:
+                    j.state, j.message = "wartend", "vorgezogen"
+            ids = {id(j) for j in jobs}
+            head = list(jobs) + ([cur] if interrupt else [])
+            ids |= {id(cur)} if interrupt else set()
+            self.store.jobs[:] = head + [j for j in self.store.jobs if id(j) not in ids]
+        self.user_paused, self.force_run = False, True
+        if interrupt:
+            cur.state, cur.message = "wartend", "unterbrochen – geht nach dem vorgezogenen Auftrag weiter"
+            log(f"Unterbrochen für vorgezogenen Auftrag: {cur.name}")
+            self._kill()
+        self.store.save()
+
     def cancel_current(self):
         if self.job:
             self.job.state = "abgebrochen"

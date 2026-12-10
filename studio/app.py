@@ -285,7 +285,7 @@ class MainWindow(QMainWindow):
         v.addWidget(self.table)
         h = QHBoxLayout()
         for label, fn in (("Dateien hinzufügen …", self._add_files), ("Ordner hinzufügen …", self._add_folder),
-                          ("Jetzt rendern", self._force), ("Pause", self._toggle_pause),
+                          ("Jetzt rendern", self._render_selected), ("Pause", self._toggle_pause),
                           ("Abbrechen", self._cancel), ("Erneut", self._retry), ("Entfernen", self._remove),
                           ("Ausgabe öffnen", self._open_output)):
             b = QPushButton(label)
@@ -301,13 +301,21 @@ class MainWindow(QMainWindow):
         with self.store.lock:
             return [self.store.jobs[r] for r in rows if r < len(self.store.jobs)]
 
-    def _add(self, paths):
-        """Dateien oder Ordner (mit allen Unterordnern); Duplikate werden übersprungen."""
+    def _add(self, paths, now=False):
+        """Dateien oder Ordner (mit allen Unterordnern); Duplikate werden übersprungen.
+        now=True (Knopf "Datei"): die gewählten Dateien sofort rendern, alles andere rückt nach hinten."""
         cfg = core.load_config()
         files = core.collect(paths, exclude=cfg["watch"]["exclude"])
         new, skipped = core.dedupe(files, self.store)
-        for f in new:
-            self.store.add(f, self.settings.value())
+        added = [self.store.add(f, self.settings.value()) for f in new]
+        if now:
+            # schon wartende Duplikate der gewählten Dateien ebenfalls vorziehen
+            fps = {core.fingerprint(f) for f, _ in skipped} - {""}
+            with self.store.lock:
+                added += [j for j in self.store.jobs if j.content in fps and j.state in ("wartend", "pausiert")
+                          and all(j is not a for a in added)]
+            if added:
+                self.runner.prioritize(added)
         for f, why in skipped:
             core.log(f"Übersprungen: {f} – {why}")
         msg = f"{len(new)} Auftrag/Aufträge hinzugefügt"
@@ -321,8 +329,10 @@ class MainWindow(QMainWindow):
         self._refresh()
 
     def _add_files(self):
-        fs, _ = QFileDialog.getOpenFileNames(self, "CAD-/Druckdateien", "", "CAD/3MF (*.step *.stp *.stl *.3mf)")
-        self._add(fs)
+        fs, _ = QFileDialog.getOpenFileNames(self, "CAD-/Druckdateien – werden sofort gerendert", "",
+                                             "CAD/3MF (*.step *.stp *.stl *.3mf)")
+        if fs:
+            self._add(fs, now=True)
 
     def _add_folder(self):
         d = QFileDialog.getExistingDirectory(self, "Ordner wählen – alle STEP/3MF/STL darin und in allen Unterordnern")
@@ -339,6 +349,16 @@ class MainWindow(QMainWindow):
     def _force(self):
         self.runner.user_paused = False
         self.runner.force_run = True
+        self._refresh()
+
+    def _render_selected(self):
+        """Ausgewählte Aufträge sofort rendern, auch wenn dafür ein laufender unterbrochen wird."""
+        sel = [j for j in self._selected() if j.state != "fertig" or j is self.runner.job]
+        if not sel:
+            return self._force()
+        self.runner.prioritize(sel)
+        self.table.clearSelection()
+        self.status.setText(f"Vorgezogen: {', '.join(j.name for j in sel)}")
         self._refresh()
 
     def _toggle_pause(self):
@@ -729,7 +749,15 @@ def apply_dark(app: QApplication):
 # --------------------------------------------------------------------------- Start
 
 def main():
+    if sys.platform == "win32":
+        # eigene App-Kennung: sonst gruppiert Windows das Fenster unter pythonw und zeigt das Python-Logo
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("aknodebugs.print-render.studio")
+        except Exception:
+            pass
     app = QApplication(sys.argv)
+    app.setWindowIcon(_icon())
     apply_dark(app)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("print-render Studio")

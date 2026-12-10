@@ -204,7 +204,7 @@ class Dashboard(QWidget):
         self.b_now.setObjectName("primary")
         self.b_now.clicked.connect(win._force)
         self.b_add = QPushButton("+ Datei …")
-        self.b_add.setToolTip("STEP/3MF/STL-Dateien hinzufügen")
+        self.b_add.setToolTip("STEP/3MF/STL-Dateien wählen – werden sofort gerendert, der Rest rückt nach hinten")
         self.b_add.clicked.connect(win._add_files)
         self.b_folder = QPushButton("+ Ordner …")
         self.b_folder.setToolTip("Alle STEP/3MF/STL im Ordner und allen Unterordnern rendern; Duplikate werden übersprungen")

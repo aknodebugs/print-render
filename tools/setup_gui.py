@@ -239,7 +239,8 @@ class Worker(QThread):
             targets.append("[Environment]::GetFolderPath('Programs')")
         for t in targets:
             ps.append(f"$l=$s.CreateShortcut((Join-Path ({t}) 'print-render Studio.lnk'));$l.TargetPath='{pyw}';"
-                      f"$l.Arguments='\"{app}\"';$l.WorkingDirectory='{d}';$l.Save()")
+                      f"$l.Arguments='\"{app}\"';$l.WorkingDirectory='{d}';"
+                      f"$l.IconLocation='{d / 'studio' / 'icon.ico'},0';$l.Save()")
         if targets:
             run(["powershell", "-NoProfile", "-Command", ";".join(ps)], log)
         if o["autostart"]:
