@@ -26,7 +26,7 @@ def enabled() -> str | None:
     return os.environ.get("PRINTRENDER_LIVE") or None
 
 
-def complete_chunks(path: str, n_chunks: int) -> set[int]:
+def complete_chunks(path: str, n_chunks: int, nx: int | None = None) -> set[int]:
     """Indizes der Kacheln, die vollständig in der (noch wachsenden) EXR-Datei stehen.
     Liest Header und Offset-Tabelle selbst, damit OpenEXR nie eine halb geschriebene Kachel anfasst
     (die Bibliothek druckt sonst Fehlermeldungen ins Protokoll)."""
@@ -60,6 +60,20 @@ def complete_chunks(path: str, n_chunks: int) -> set[int]:
             (packed,) = struct.unpack("<i", f.read(4))
             if 0 < packed and o + 20 + packed <= size:
                 ok.add(i)
+        if ok or nx is None:
+            return ok
+        # OpenEXR trägt die Offset-Tabelle erst beim Schliessen ein; bis dahin stehen die fertigen
+        # Kacheln nacheinander hinter der Tabelle: (dx, dy, lx, ly, Grösse) + Daten. Durchlaufen.
+        o = pos + 8 * n_chunks
+        while o + 20 <= size:
+            f.seek(o)
+            dx, dy, lx, ly, packed = struct.unpack("<5i", f.read(20))
+            if not (0 <= dx < nx and 0 <= dy < n_chunks // nx and lx == 0 and ly == 0 and packed > 0):
+                break
+            if o + 20 + packed > size:
+                break
+            ok.add(dy * nx + dx)
+            o += 20 + packed
     return ok
 
 
@@ -127,7 +141,7 @@ class Live:
             step = max(1, int(np.ceil(W / PREVIEW_W)))
             pw, ph = W // step, H // step
             nx, ny = -(-W // tw), -(-H // th)
-            done_chunks = complete_chunks(files[-1], nx * ny)
+            done_chunks = complete_chunks(files[-1], nx * ny, nx)
             img = np.zeros((ph, pw, 3), np.float32)
             have = np.zeros((ph, pw), bool)
             for y in range(0, H, th):
