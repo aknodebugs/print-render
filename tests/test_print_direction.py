@@ -34,3 +34,17 @@ def test_render_command_passes_print_rot():
     s = dict(core.DEFAULT_CONFIG["render"], print_rot={"*": np.eye(3).tolist()})
     cmd = core.render_command(cfg, core.Job("a.stl", s))
     assert json.loads(cmd[cmd.index("--print-rot") + 1])["*"][2][2] == 1
+
+
+def test_user_pause_survives_restart(tmp_path, monkeypatch):
+    from studio import core
+    monkeypatch.setattr(core, "PAUSE_FILE", tmp_path / "pausiert")
+    r = core.Runner.__new__(core.Runner)
+    r._user_paused = False
+    r.user_paused = True
+    assert (tmp_path / "pausiert").exists()
+    r2 = core.Runner.__new__(core.Runner)
+    r2._user_paused = core.PAUSE_FILE.exists()
+    assert r2.user_paused
+    r2.user_paused = False
+    assert not (tmp_path / "pausiert").exists()

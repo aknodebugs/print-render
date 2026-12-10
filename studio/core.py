@@ -46,6 +46,7 @@ LIVE_FILE = DATA / "live.png"              # Live-Vorschau des laufenden Renders
 CONFIG_FILE = DATA / "config.json"
 JOBS_FILE = DATA / "jobs.json"
 LOG_FILE = DATA / "studio.log"
+PAUSE_FILE = DATA / "pausiert"            # vorhanden = von Hand pausiert (übersteht einen Neustart)
 
 
 def _migrate_legacy() -> None:
@@ -558,7 +559,9 @@ class Runner(threading.Thread):
         self.job: Job | None = None
         self.paused_since = 0.0
         self.status = "bereit"
-        self.user_paused = False          # Knopf "Pause" in der Oberfläche
+        self._user_paused = PAUSE_FILE.exists()   # Knopf "Pause" in der Oberfläche (gespeichert)
+        if self._user_paused:
+            log("Von Hand pausiert (vor dem Neustart) – bleibt pausiert, bis Pause wieder gelöst wird")
         self.force_run = False            # Knopf "Jetzt rendern": Leistungsregeln ignorieren
         self._stop = threading.Event()
         self.last_line = ""
@@ -569,6 +572,23 @@ class Runner(threading.Thread):
         self.problem: tuple[str, str] | None = None   # ("output"|"source", Ordner) -> Oberfläche fragt nach
         self.problem_wait: set[str] = set()           # "Warten" gewählt: nicht erneut fragen, bis wieder erreichbar
         self.reach = Reach()
+
+    @property
+    def user_paused(self) -> bool:
+        return self._user_paused
+
+    @user_paused.setter
+    def user_paused(self, on: bool) -> None:
+        on = bool(on)
+        if on != self._user_paused:
+            try:
+                if on:
+                    PAUSE_FILE.write_text(time.strftime("%Y-%m-%d %H:%M:%S"), encoding="utf-8")
+                else:
+                    PAUSE_FILE.unlink(missing_ok=True)
+            except OSError:
+                pass
+        self._user_paused = on
 
     def stop(self):
         self._stop.set()
