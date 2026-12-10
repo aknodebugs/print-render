@@ -80,7 +80,7 @@ LAMINATES = {   # beschichtete Spanplatte (Melamin), sRGB – wie die weissen IK
 }
 
 
-def laminate_material(kind: str):
+def laminate_material(kind: str, fade=None):
     """Melamin-beschichtete Platte: gleichmässige Farbe, feine Orangenhaut-Prägung (~0,15 mm),
     seidenmatter Glanz mit leichten Wischspuren und ein paar Staubkörnern. Alles prozedural und
     in echter Grösse – bleibt auch bei Nahaufnahmen scharf."""
@@ -103,7 +103,7 @@ def laminate_material(kind: str):
     L(peel.outputs["Fac"], bump.inputs["Height"])
     L(bump.outputs["Normal"], b.inputs["Normal"])
     from .assets import _displace
-    _displace(m, peel.outputs["Fac"], 0.00004)       # Orangenhaut als echte Prägung (~0,04 mm)
+    _displace(m, peel.outputs["Fac"], 0.00004, fade=fade)       # Orangenhaut als echte Prägung (~0,04 mm)
     # Wischspuren / Fingerfett: grossflächig leicht glänzender oder matter
     smear = N.new("ShaderNodeTexNoise")
     smear.inputs["Scale"].default_value = 18.0
@@ -517,10 +517,11 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
                                     grime=cfg.get("grime", 0.0), dust=cfg.get("dust", 1.0),
                                     micro=cfg.get("micro", 1.0), coat=cfg.get("coat", 0.0),
                                     coat_roughness=cfg.get("coat_roughness", 0.18),
-                                    rough_range=tuple(cfg.get("rough_range", (0.6, 0.85))),
-                                    displace=cfg.get("displace_m", 0.0003))
+                                    rough_range=tuple(cfg.get("rough_range", (0.22, 0.62))),
+                                    displace=cfg.get("displace_m", 0.00012),
+                                    displace_fade=(radius * 2.5 + 0.03, radius * 6.0 + 0.12))
     if desk is None and kind in LAMINATES:
-        desk = laminate_material(kind)
+        desk = laminate_material(kind, fade=(radius * 2.5 + 0.03, radius * 6.0 + 0.12))
     desk = desk or wood_material(kind)
     s = 3.0                                          # halbe Plattengrösse (m), auch für die Wand
     ob = displaced_plane("desk", s, rig, desk, pixel=cfg.get("dice_px", 2.0))

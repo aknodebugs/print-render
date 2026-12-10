@@ -42,9 +42,7 @@
         "colour": "accent2",
         "strength": 40
       }
-    ],
-    "coat": 0.5,
-    "coat_roughness": 0.15
+    ]
   },
   "world": {
     "hdri": "neon_photostudio",
@@ -59,8 +57,8 @@
         -0.3,
         1.2
       ],
-      "power": 28,
-      "size": 0.07,
+      "power": 12,
+      "size": 0.12,
       "colour": "#E8EAF5"
     },
     {

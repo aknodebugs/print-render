@@ -36,13 +36,33 @@ def _img(path: Path, colour: bool):
     return img
 
 
-def _displace(m, height_socket, scale: float, midlevel: float = 0.5):
-    """Höhe -> echte Verschiebung (Material-Ausgang „Displacement“), Rest als Bump (Methode BOTH)."""
+def _displace(m, height_socket, scale: float, midlevel: float = 0.5, fade=None):
+    """Höhe -> echte Verschiebung (Material-Ausgang „Displacement“), Rest als Bump (Methode BOTH).
+    fade=(r0, r1): Relief nur rund ums Teil (Abstand zur Objektmitte in m), nach aussen weich auf 0 –
+    in der Ferne ist die Fläche grob unterteilt, feines Relief flimmert dort als fleckiges Muster."""
     nt = m.node_tree
     out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
     dn = nt.nodes.new("ShaderNodeDisplacement")
     dn.inputs["Midlevel"].default_value = midlevel
     dn.inputs["Scale"].default_value = scale
+    if fade:
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(tc.outputs["Object"], sep.inputs[0])
+        cxy = nt.nodes.new("ShaderNodeCombineXYZ")
+        nt.links.new(sep.outputs["X"], cxy.inputs["X"])
+        nt.links.new(sep.outputs["Y"], cxy.inputs["Y"])
+        ln = nt.nodes.new("ShaderNodeVectorMath")
+        ln.operation = "LENGTH"
+        nt.links.new(cxy.outputs[0], ln.inputs[0])
+        fr = nt.nodes.new("ShaderNodeMapRange")
+        fr.interpolation_type = "SMOOTHSTEP"
+        fr.inputs["From Min"].default_value = fade[0]
+        fr.inputs["From Max"].default_value = fade[1]
+        fr.inputs["To Min"].default_value = scale
+        fr.inputs["To Max"].default_value = 0.0
+        nt.links.new(ln.outputs["Value"], fr.inputs["Value"])
+        nt.links.new(fr.outputs["Result"], dn.inputs["Scale"])
     nt.links.new(height_socket, dn.inputs["Height"])
     nt.links.new(dn.outputs["Displacement"], out.inputs["Displacement"])
     m.displacement_method = "BOTH"
@@ -51,8 +71,8 @@ def _displace(m, height_socket, scale: float, midlevel: float = 0.5):
 def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_scale=1.0,
                   bump=1.0, rotate_deg=0.0, size_m: float | None = None, antitile: bool = False,
                   grime: float = 0.0, micro: float = 1.0, dust: float = 0.0,
-                  coat: float = 0.0, coat_roughness: float = 0.18, rough_range=(0.6, 0.85),
-                  displace: float = 0.0):
+                  coat: float = 0.0, coat_roughness: float = 0.18, rough_range=(0.22, 0.62),
+                  displace: float = 0.0, displace_fade=None):
     """Material aus Scan-Texturen (Farbe, Rauheit, Normal), Projektion über Objektkoordinaten
     in echter Grösse. tint: lineare RGB-Multiplikation (z. B. Wand umfärben).
     antitile: zweite, gedrehte und verschobene Abtastung, per Rauschen eingeblendet -> keine sichtbare
@@ -170,6 +190,37 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         nt.links.new(col, dk.inputs[6])
         col = dk.outputs[2]
     micro_h = None
+    near = None
+    if displace_fade:
+        # 1 rund ums Teil, nach aussen weich 0: Nahdetail (Poren, Maserung, Staub, Relief) nur dort,
+        # in der Ferne bleibt der ruhige Scan – sonst wirkt die glänzende Fläche fleckig
+        ntc = nt.nodes.new("ShaderNodeTexCoord")
+        nsp = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(ntc.outputs["Object"], nsp.inputs[0])
+        ncx = nt.nodes.new("ShaderNodeCombineXYZ")
+        nt.links.new(nsp.outputs["X"], ncx.inputs["X"])
+        nt.links.new(nsp.outputs["Y"], ncx.inputs["Y"])
+        nln = nt.nodes.new("ShaderNodeVectorMath")
+        nln.operation = "LENGTH"
+        nt.links.new(ncx.outputs[0], nln.inputs[0])
+        nfr = nt.nodes.new("ShaderNodeMapRange")
+        nfr.interpolation_type = "SMOOTHSTEP"
+        nfr.inputs["From Min"].default_value = displace_fade[0]
+        nfr.inputs["From Max"].default_value = displace_fade[1]
+        nfr.inputs["To Min"].default_value = 1.0
+        nfr.inputs["To Max"].default_value = 0.0
+        nt.links.new(nln.outputs["Value"], nfr.inputs["Value"])
+        near = nfr.outputs["Result"]
+
+    def _scaled(value: float):
+        """Konstante value, mit `near` ausgeblendet (ohne fade: Konstante)."""
+        if near is None:
+            return None
+        mm = nt.nodes.new("ShaderNodeMath")
+        mm.operation = "MULTIPLY"
+        mm.inputs[1].default_value = value
+        nt.links.new(near, mm.inputs[0])
+        return mm.outputs[0]
     if micro > 0:
         size = size_m or TEXTURE_SIZE_M.get(tex_id, 1.0)
         axis = GRAIN_AXIS.get(tex_id)
@@ -217,13 +268,15 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         alb = nt.nodes.new("ShaderNodeMapRange")
         alb.inputs["From Min"].default_value = 0.0
         alb.inputs["From Max"].default_value = 1.0 if axis else 0.65
-        alb.inputs["To Min"].default_value = 1.0 - (0.6 if axis else 0.25) * micro
-        alb.inputs["To Max"].default_value = 1.0 + (0.3 if axis else 0.08) * micro
+        alb.inputs["To Min"].default_value = 1.0 - (0.3 if axis else 0.25) * micro
+        alb.inputs["To Max"].default_value = 1.0 + (0.25 if axis else 0.08) * micro
         nt.links.new(micro_h, alb.inputs["Value"])
         am = nt.nodes.new("ShaderNodeMix")
         am.data_type = "RGBA"
         am.blend_type = "MULTIPLY"
         am.inputs[0].default_value = 1.0
+        if near is not None:
+            nt.links.new(near, am.inputs[0])
         nt.links.new(col, am.inputs[6])
         nt.links.new(alb.outputs["Result"], am.inputs[7])
         col = am.outputs[2]
@@ -244,13 +297,15 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
             gr2 = nt.nodes.new("ShaderNodeMapRange")
             gr2.inputs["From Min"].default_value = 0.3
             gr2.inputs["From Max"].default_value = 0.7
-            gr2.inputs["To Min"].default_value = 1.0 - 0.45 * micro
+            gr2.inputs["To Min"].default_value = 1.0 - 0.35 * micro
             gr2.inputs["To Max"].default_value = 1.0 + 0.35 * micro
             nt.links.new(gn.outputs["Fac"], gr2.inputs["Value"])
             gm = nt.nodes.new("ShaderNodeMix")
             gm.data_type = "RGBA"
             gm.blend_type = "MULTIPLY"
             gm.inputs[0].default_value = 1.0
+            if near is not None:
+                nt.links.new(near, gm.inputs[0])
             nt.links.new(col, gm.inputs[6])
             nt.links.new(gr2.outputs["Result"], gm.inputs[7])
             col = gm.outputs[2]
@@ -281,6 +336,12 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         dm = nt.nodes.new("ShaderNodeMix")
         dm.data_type = "RGBA"
         dm.inputs[7].default_value = (0.30, 0.29, 0.28, 1)
+        if near is not None:
+            dn_ = nt.nodes.new("ShaderNodeMath")
+            dn_.operation = "MULTIPLY"
+            nt.links.new(dust_fac, dn_.inputs[0])
+            nt.links.new(near, dn_.inputs[1])
+            dust_fac = dn_.outputs[0]
         nt.links.new(dust_fac, dm.inputs[0])
         nt.links.new(col, dm.inputs[6])
         col = dm.outputs[2]
@@ -335,6 +396,8 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
     if micro_h is not None:
         mb = nt.nodes.new("ShaderNodeBump")
         mb.inputs["Strength"].default_value = min(1.0, 0.9 * micro)
+        if near is not None:
+            nt.links.new(_scaled(min(1.0, 0.9 * micro)), mb.inputs["Strength"])
         # Holz: tiefere Poren (0,4 mm) – sonst bleibt die Platte in Nahaufnahmen glatt wie Plastik
         mb.inputs["Distance"].default_value = 0.0004 if GRAIN_AXIS.get(tex_id) else 0.0001
         nt.links.new(micro_h, mb.inputs["Height"])
@@ -344,7 +407,9 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
     if displace > 0 and micro_h is not None:
         # echtes Relief statt nur Schattierung: Poren, Fasern und Maserung werden Geometrie
         # (adaptive Unterteilung am Objekt, siehe decor.displaced_plane) und werfen eigene Mikroschatten
-        _displace(m, micro_h, displace, midlevel=0.45)
+        # echtes Relief enger als die übrige Nahstruktur: dort ist die Fläche noch fein unterteilt
+        dfade = None if not displace_fade else (displace_fade[0] * 0.5, displace_fade[0] * 1.1)
+        _displace(m, micro_h, displace, midlevel=0.45, fade=dfade)
     if coat > 0 and "Coat Weight" in b.inputs:
         # Lack/Öl-Finish: glatte Deckschicht über den Poren -> weiche Spiegelung von Teil und Licht,
         # das verankert das Teil optisch auf der Platte
