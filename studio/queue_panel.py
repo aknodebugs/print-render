@@ -132,6 +132,18 @@ class JobEditor(QFrame):
         self.fmt.addItems(["16:9", "9:16"])
         self.fmt.currentTextChanged.connect(lambda t: self.view.set_params(fmt=t))
         side.addWidget(self.fmt)
+        side.addSpacing(6)
+        self.b_vprev = QPushButton("Video-Vorschau (schnell)")
+        self.b_vprev.setToolTip("Die Kamerafahrt klein und grob rendern (960 px, 15 Bilder/s, wenige Samples) – "
+                                "gleiche Länge und gleicher Bogen wie das fertige Video, also genau dieselbe "
+                                "Geschwindigkeit. Dauert Minuten statt Stunden und öffnet sich danach.")
+        self.b_vprev.clicked.connect(self._video_preview)
+        side.addWidget(self.b_vprev)
+        self.vprev_lbl = QLabel("")
+        self.vprev_lbl.setObjectName("muted")
+        self.vprev_lbl.setWordWrap(True)
+        side.addWidget(self.vprev_lbl)
+        self.vproc: QProcess | None = None
         self.note = QLabel("")
         self.note.setWordWrap(True)
         self.note.setObjectName("muted")
@@ -153,6 +165,7 @@ class JobEditor(QFrame):
         for b in self.what.buttons():
             b.setEnabled(on)
         self.layout_box.setEnabled(on)
+        self.b_vprev.setEnabled(on or bool(self.vproc))
         if self.quick:
             self.b_now.setEnabled(on)
             self.b_queue.setEnabled(on)
@@ -319,6 +332,7 @@ class JobEditor(QFrame):
         with self.win.store.lock:
             others = [x for x in (j.settings.get("custom_views") or []) if x.get("name") != VIEW_NAME]
             j.settings["custom_views"] = others + [cv]
+            j.settings["video_layout"] = key           # die Kamerafahrt zeigt dieselbe Lage
         self._store()
         self._update_note()
 
@@ -354,6 +368,71 @@ class JobEditor(QFrame):
         if not self.quick and j.state in ("fertig", "abgebrochen", "fehler"):
             txt += " Mit „Erneut“ wird der Auftrag mit diesen Einstellungen gerendert."
         self.note.setText(txt)
+
+    # ------------------------------------------------------------------ Video-Vorschau
+    VPREV_FPS, VPREV_SAMPLES = 15, 16
+
+    def _video_preview(self):
+        if self.vproc and self.vproc.state() != QProcess.NotRunning:
+            self.vproc.kill()                          # zweiter Klick: abbrechen
+            return
+        j, key = self.job, self.layout_box.currentData()
+        if not j:
+            return
+        d = core.DATA / "videovorschau"
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True, exist_ok=True)
+        st = dict(j.settings, what="video", video=True, quality="preview", custom_views=[],
+                  format=self.fmt.currentText(), video_layout=key or j.settings.get("video_layout") or "stable")
+        jj = core.Job(j.source, st)
+        cfg = self.win.runner.effective(self.win.cfg)
+        cmd = core.render_command(cfg, jj, self.win.runner.resolve_source(j, cfg) or j.source)
+        cmd.remove("--skip-existing")
+        cmd += ["--image-dir", str(d), "--samples", str(self.VPREV_SAMPLES), "--fps", str(self.VPREV_FPS)]
+        self._vframes = 0
+        self._vtotal = 0
+        self.vproc = QProcess(self)
+        self.vproc.setProgram(cmd[0])
+        self.vproc.setArguments(cmd[1:])
+        self.vproc.setWorkingDirectory(str(core.ROOT))
+        self.vproc.setProcessChannelMode(QProcess.MergedChannels)
+        self.vproc.readyReadStandardOutput.connect(self._vread)
+        self.vproc.finished.connect(lambda code, _s, d=d: self._vdone(d, code))
+        self.b_vprev.setText("Video-Vorschau abbrechen")
+        self.vprev_lbl.setText("Szene wird vorbereitet …")
+        core.log(f"Video-Vorschau: {j.name}")
+        self.vproc.start()
+
+    def _vread(self):
+        import re
+        txt = bytes(self.vproc.readAllStandardOutput()).decode("utf-8", "replace")
+        for line in txt.splitlines():
+            m = re.search(r"\((\d+) Frames\)", line)
+            if line.startswith("Schritt:") and m:
+                self._vtotal = int(m.group(1))
+            m = re.match(r"Fra:(\d+)", line)
+            if m:
+                self._vframes = max(self._vframes, int(m.group(1)))
+            elif line.startswith("Schritt:") and not self._vtotal:
+                self.vprev_lbl.setText(line[8:].partition("|")[0].strip())
+        if self._vtotal and self._vframes:
+            self.vprev_lbl.setText(f"Bild {self._vframes} von {self._vtotal} "
+                                   f"({100 * self._vframes / self._vtotal:.0f} %)")
+
+    def _vdone(self, d, code):
+        self.b_vprev.setText("Video-Vorschau (schnell)")
+        self.b_vprev.setEnabled(self.job is not None)
+        vids = sorted(d.glob("kamerafahrt_*.mp4"), key=lambda f: f.stat().st_mtime)
+        vids = [v for v in vids if not v.name.endswith(".teil.mp4")]
+        if code == 0 and vids:
+            self.vprev_lbl.setText("Fertig – das Video öffnet sich. Gleiche Geschwindigkeit wie das fertige, "
+                                   "nur kleiner und ruckeliger.")
+            import os
+            os.startfile(str(vids[-1]))
+        else:
+            self.vprev_lbl.setText("Abgebrochen." if code != 0 and self._vframes else
+                                   "Video-Vorschau fehlgeschlagen (Details im Protokoll).")
+        self.vproc = None
 
     # ------------------------------------------------------------------ Übersicht: rendern
     def _submit(self, now: bool):
