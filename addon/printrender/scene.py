@@ -220,6 +220,23 @@ def fit_camera(name: str, lo: Vector, hi: Vector, direction: Vector, lens_mm: fl
     return cam
 
 
+def pan_camera(cam, target: Vector, pan_x: float, pan_y: float, aspect: float, lens_mm: float | None = None):
+    """Kamera in der Bildebene verschieben: pan_x/pan_y in Bildbreiten/-höhen auf Höhe von `target`."""
+    if not (pan_x or pan_y):
+        return
+    lens = lens_mm or cam.data.lens
+    sensor = 36.0
+    tan_w = sensor / 2 / lens if aspect >= 1 else sensor / 2 / lens * aspect
+    tan_h = tan_w / aspect
+    # Achsen wie fit_camera aus der Blickrichtung (matrix_world ist direkt nach dem Anlegen noch nicht aktuell)
+    fwd = (target - cam.location).normalized()
+    up_ref = Vector((0, 0, 1)) if abs(fwd.z) < 0.99 else Vector((0, 1, 0))
+    right = fwd.cross(up_ref).normalized()
+    up = right.cross(fwd).normalized()
+    dist = (cam.location - target).length
+    cam.location = cam.location + right * (pan_x * 2 * dist * tan_w) + up * (pan_y * 2 * dist * tan_h)
+
+
 def view_camera(view: View, objs, lo, hi, lens_mm, aspect, seam_target=None, margin=1.2, shift=0.0):
     if view.kind == "detail":
         return bb.closeup_camera(objs, lo, hi, field_mm=14.0)
@@ -452,10 +469,11 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                     cam = view_camera(v, vis2, lo2, hi2, mood["lens_mm"], res[0] / res[1], None,
                                       mood.get("frame_margin", 1.2) * cv["zoom"], mood.get("frame_shift", 0.0))
                     aim_rig(rig, cam.location - target2)
+                    # Ausschnitt wie in der Studio-Vorschau: Kamera parallel zur Bildebene verschieben
+                    # (pan in Bildbreiten/-höhen, gemessen in der Ebene der Teilmitte)
+                    pan_camera(cam, target2, cv.get("pan_x", 0.0), cv.get("pan_y", 0.0), res[0] / res[1])
                     set_dof(cam, lo2, hi2, mood, res[0])
-                    # Objektivverschiebung wie in der Studio-Vorschau (Rahmenanteile -> Blender-Einheit)
-                    cam.data.shift_x = cv.get("pan_x", 0.0) * res[0] / max(res)
-                    cam.data.shift_y = (mood.get("frame_shift", 0.0) + cv.get("pan_y", 0.0)) * res[1] / max(res)
+                    cam.data.shift_y = mood.get("frame_shift", 0.0) * res[1] / max(res)
                     t = time.perf_counter()
                     step(f"Bild {n_done} von {n_plan} rendern: {f.name} (eigene Ansicht)",
                          100 * (n_done - 1) / max(n_plan, 1))

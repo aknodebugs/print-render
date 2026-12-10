@@ -16,8 +16,10 @@ from pathlib import Path
 import numpy as np
 
 ELEV_MIN, ELEV_MAX = 2.0, 85.0      # Kamera nie unter die Tischkante, nie exakt senkrecht
-ZOOM_MIN, ZOOM_MAX = 0.25, 3.0
-PAN_MAX = 0.8                        # Bildausschnitt verschieben: Anteil der Bildbreite/-höhe
+ZOOM_MIN, ZOOM_MAX = 0.12, 4.0
+PREVIEW_MAX_TRIS = 2_000_000           # bis hierhin das volle Netz zeigen
+PREVIEW_CELLS = 520.0                # Vorschau-Netz: Zellgröße = Teilgröße / Wert (feiner = weniger Treppen)
+PAN_MAX = 4.0                        # Kamera seitlich/hoch verschieben: in Bildbreiten/-höhen (auf Teilmitte)
 
 
 def sanitize(v: dict, i: int = 1) -> dict:
@@ -105,7 +107,10 @@ def export_poses(objs, layouts: list[str], out_dir: Path, mood: dict, log=print)
         v, f = np.concatenate(vs), np.concatenate(fs)
         lo, hi = bb.world_bbox(vis)
         size = max((hi - lo).length, 1e-3)
-        v2, f2 = cluster_decimate(v, f, size / 220.0)
+        if len(f) <= PREVIEW_MAX_TRIS:
+            v2, f2 = v.astype(np.float32), f.astype(np.int32)      # unverändert: keine Treppen/Löcher
+        else:
+            v2, f2 = cluster_decimate(v, f, size / PREVIEW_CELLS)
         np.savez_compressed(out_dir / f"{layout}.npz", verts=v2, faces=f2)
         meta["layouts"].append({"key": layout, "label": LAYOUT_LABELS.get(layout, layout),
                                 "lo": list(lo), "hi": list(hi), "tris": int(len(f2))})

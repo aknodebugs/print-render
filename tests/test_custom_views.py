@@ -54,5 +54,5 @@ def test_render_command_passes_custom_views():
 def test_sanitize_pan_is_clamped():
     from printrender.custom import sanitize
     v = sanitize({"pan_x": 5, "pan_y": -5, "zoom": 0.1})
-    assert v["pan_x"] == 0.8 and v["pan_y"] == -0.8 and v["zoom"] == 0.25
+    assert v["pan_x"] == 4.0 and v["pan_y"] == -4.0 and v["zoom"] == 0.12
     assert sanitize({})["pan_x"] == 0.0

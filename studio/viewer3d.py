@@ -29,10 +29,14 @@ FS_PART = """#version 330 core
 in vec3 wn; in vec3 wp; out vec4 o; uniform vec3 eye;
 void main(){
   vec3 n = normalize(wn); vec3 v = normalize(eye-wp); if(dot(n,v)<0.0) n=-n;
-  vec3 key = normalize(vec3(-1.3,-0.3,1.2)); vec3 fill = normalize(vec3(1.3,-0.8,0.4));
-  float d = max(dot(n,key),0.0)*0.85 + max(dot(n,fill),0.0)*0.25 + 0.12;
-  float rim = pow(1.0-max(dot(n,v),0.0),3.0)*0.25;
-  vec3 c = vec3(0.20,0.20,0.22)*d + vec3(0.55,0.35,0.85)*rim;
+  vec3 key = normalize(vec3(-1.3,-0.6,1.4)); vec3 fill = normalize(vec3(1.2,-0.9,0.3));
+  float hemi = 0.5 + 0.5*n.z;                                   // Himmel oben, Tisch unten
+  // weiche, umhüllende Lichter: die winzigen Bahnen bleiben sichtbar, flimmern aber nicht hart
+  float d = (0.55 + 0.45*dot(n,key))*0.55 + max(dot(n,fill),0.0)*0.15 + mix(0.10, 0.24, hemi);
+  vec3 h = normalize(key + v);
+  float spec = pow(max(dot(n,h),0.0), 24.0)*0.10;               // matter Kunststoff
+  float rim = pow(1.0-max(dot(n,v),0.0),4.0)*0.12;
+  vec3 c = vec3(0.30,0.30,0.32)*d + vec3(spec) + vec3(0.55,0.40,0.85)*rim;
   o = vec4(pow(c, vec3(1.0/2.2)),1.0); }"""
 FS_FLOOR = """#version 330 core
 in vec3 wn; in vec3 wp; out vec4 o;
@@ -93,7 +97,7 @@ class Viewer3D(QOpenGLWidget):
         fmt.setVersion(3, 3)
         fmt.setProfile(QSurfaceFormat.CoreProfile)
         fmt.setDepthBufferSize(24)
-        fmt.setSamples(4)
+        fmt.setSamples(8)
         super().__init__(parent)
         self.setFormat(fmt)
         self.setMinimumSize(480, 320)
@@ -113,9 +117,14 @@ class Viewer3D(QOpenGLWidget):
     def set_mesh(self, verts: np.ndarray, faces: np.ndarray):
         v = verts.astype(np.float32)
         tri = v[faces]                                    # (m,3,3)
-        n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])        # Länge ~ Fläche
+        vn = np.zeros_like(v)
+        for k in range(3):
+            np.add.at(vn, faces[:, k], n)
+        vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-        nn = np.repeat(n[:, None, :], 3, axis=1)
+        # Druckbahnen sind runde Röhren: weiche Punktnormalen zeigen sie wie im Druck, ohne Facetten
+        nn = vn[faces]                                                   # (m,3,3)
         self.tri = np.concatenate([tri, nn], axis=2).reshape(-1, 6).astype(np.float32)
         self.verts = v
         lo, hi = v.min(axis=0), v.max(axis=0)
@@ -129,9 +138,9 @@ class Viewer3D(QOpenGLWidget):
         for k, v in kw.items():
             setattr(self, k, v)
         self.el = min(85.0, max(2.0, self.el))
-        self.zoom = min(3.0, max(0.25, self.zoom))
-        self.pan_x = min(0.8, max(-0.8, self.pan_x))
-        self.pan_y = min(0.8, max(-0.8, self.pan_y))
+        self.zoom = min(4.0, max(0.12, self.zoom))
+        self.pan_x = min(4.0, max(-4.0, self.pan_x))
+        self.pan_y = min(4.0, max(-4.0, self.pan_y))
         self.az = ((self.az + 180.0) % 360.0) - 180.0
         self.yaw %= 360.0
         self.update()
@@ -199,8 +208,11 @@ class Viewer3D(QOpenGLWidget):
     def camera(self):
         lo, hi = self._bbox()
         aspect = 16 / 9 if self.fmt == "16:9" else 9 / 16
-        return fit_camera(lo, hi, view_direction(self.az, self.el), self.lens, aspect, self.margin * self.zoom,
-                          self.shift)
+        eye, target, right, up, fwd, tan_w, tan_h, dist = fit_camera(
+            lo, hi, view_direction(self.az, self.el), self.lens, aspect, self.margin * self.zoom, self.shift)
+        # Ausschnitt: Kamera parallel zur Bildebene verschieben (wie scene.pan_camera in Blender)
+        off = right * (self.pan_x * 2 * dist * tan_w) + up * (self.pan_y * 2 * dist * tan_h)
+        return eye + off, target + off, right, up, fwd, tan_w, tan_h, dist
 
     def paintGL(self):
         gl = self.gl
@@ -223,8 +235,8 @@ class Viewer3D(QOpenGLWidget):
         r = self.frame_rect()
         W, H = max(self.width(), 1), max(self.height(), 1)
         sx, sy = r.width() / (W * tan_w), r.height() / (H * tan_h)
-        shift_ndc = 2 * (self.shift + self.pan_y) * r.height() / H
-        shift_x = 2 * self.pan_x * r.width() / W
+        shift_ndc = 2 * self.shift * r.height() / H
+        shift_x = 0.0
         n_, f_ = dist * 0.02, dist * 60
         P = np.array([[sx, 0, shift_x, 0], [0, sy, shift_ndc, 0],
                       [0, 0, -(f_ + n_) / (f_ - n_), -2 * f_ * n_ / (f_ - n_)], [0, 0, -1, 0]])
