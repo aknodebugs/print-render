@@ -120,7 +120,7 @@ class ImageCard(QLabel):
         p.fillRect(r, QColor(theme.SURFACE))
         if self._pm is None:
             p.setPen(QColor(theme.MUTED))
-            p.drawText(r, Qt.AlignCenter, "Noch kein Bild")
+            p.drawText(r, Qt.AlignCenter, getattr(self, "placeholder", "Noch kein Bild"))
         else:
             pw, ph = self._pm.width(), self._pm.height()
             fit = getattr(self, "fit", False)
@@ -388,7 +388,25 @@ class Dashboard(QWidget):
             return None
         if time.time() - info.get("time", 0) > 90:
             return None
+        if job.started and info.get("time", 0) < job.started:
+            return None                                    # stammt vom vorigen Auftrag
         return info
+
+    def _job_latest(self, job) -> str | None:
+        """Neuestes fertiges Bild des laufenden Auftrags (alle 12 s neu gesucht)."""
+        key = (id(job), int(time.time() // 12))
+        if getattr(self, "_jl_key", None) == key:
+            return self._jl
+        self._jl_key, self._jl = key, None
+        try:
+            d = core.output_dir_for(self.win.cfg, job)
+            best = max(((f.stat().st_mtime, f) for sub in d.iterdir() if sub.is_dir() and sub.name != "slice"
+                        for f in sub.glob("*.png")), default=None)
+            if best:
+                self._jl = str(best[1])
+        except OSError:
+            pass
+        return self._jl
 
     @staticmethod
     def _live_fresh(info) -> bool:
@@ -499,8 +517,13 @@ class Dashboard(QWidget):
             if self.big and self.big.isVisible() and fresh:
                 self.big.img.load(str(core.live_image(core.LIVE_FILE, live)), force=True)
                 self.big.setWindowTitle(f"Live – {live.get('name', '')} – {live.get('percent', 0)} %")
+        if not fresh and job:
+            # läuft ein Auftrag: nur dessen Bilder zeigen, nie ein fremdes
+            self.hero_img.placeholder = "Erstes Bild wird vorbereitet …"
+            self.hero_img.load(self._job_latest(job))
         if imgs:
-            if not fresh:
+            if not fresh and not job:
+                self.hero_img.placeholder = "Noch kein Bild"
                 self.hero_img.load(imgs[0])
             for t, path in zip(self.thumbs, imgs[1:] + [None] * 3):
                 t.load(path)
