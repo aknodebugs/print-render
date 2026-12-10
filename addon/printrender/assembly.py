@@ -100,6 +100,58 @@ def mesh_on_plate(gcode_3mf: Path, limit: int) -> np.ndarray:
     return v @ m[:3, :3].T + m[:3, 3]
 
 
+def plate_model_mesh(gcode_3mf: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Ganzes Modellnetz (alle druckbaren Bauteile) in Druckplatten-Koordinaten (mm): (verts, faces).
+    Glatte Form aus der 3MF – für die Studio-Vorschau statt der Druckbahnen."""
+    vs, fs, off = [], [], 0
+    with zipfile.ZipFile(gcode_3mf) as z:
+        root = z.read("3D/3dmodel.model").decode("utf-8", "replace")
+        objs = {m.group(1): m.group(2) for m in
+                re.finditer(r'<object id="(\d+)"[^>]*>(.*?)</object>', root, re.S)}
+
+        def mesh(text):
+            v = np.array([(float(a), float(b), float(c)) for a, b, c in
+                          re.findall(r'<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"', text)]).reshape(-1, 3)
+            f = np.array([(int(a), int(b), int(c)) for a, b, c in
+                          re.findall(r'<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"', text)]).reshape(-1, 3)
+            return v, f
+
+        def add(text, m):
+            nonlocal off
+            v, f = mesh(text)
+            if len(v) and len(f):
+                vs.append(v @ m[:3, :3].T + m[:3, 3])
+                fs.append(f + off)
+                off += len(v)
+
+        for it in re.finditer(r'<item [^>]*>', root):
+            tag = it.group(0)
+            if 'printable="0"' in tag:
+                continue
+            oid = re.search(r'objectid="(\d+)"', tag).group(1)
+            t = re.search(r'transform="([^"]+)"', tag)
+            m_item = _matrix_3mf(t.group(1) if t else None)
+            body = objs.get(oid, "")
+            comps = list(re.finditer(r'<component [^>]*>', body))
+            if not comps:
+                add(body, m_item)
+            for c in comps:
+                ct = c.group(0)
+                path = re.search(r'p:path="([^"]+)"', ct)
+                cid = re.search(r'objectid="(\d+)"', ct).group(1)
+                tt = re.search(r'transform="([^"]+)"', ct)
+                m = m_item @ _matrix_3mf(tt.group(1) if tt else None)
+                if path:
+                    sub = z.read(path.group(1).lstrip("/")).decode("utf-8", "replace")
+                    so = re.search(rf'<object id="{cid}"[^>]*>(.*?)</object>', sub, re.S)
+                    add(so.group(1) if so else sub, m)
+                else:
+                    add(objs.get(cid, ""), m)
+    if not vs:
+        raise SliceError("3MF ohne Modellnetz")
+    return np.concatenate(vs), np.concatenate(fs)
+
+
 def kabsch(src: np.ndarray, dst: np.ndarray) -> tuple[np.ndarray, float]:
     """Starre Transformation (4x4) mit dst ≈ R·src + t; Rückgabe (Matrix, max. Abweichung mm)."""
     cs, cd = src.mean(0), dst.mean(0)

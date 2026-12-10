@@ -24,8 +24,8 @@ LIVE = core.DATA / "live_eigen.png"        # Live-Bild der Seite (getrennt vom L
 def _key(job: core.Job) -> str:
     # Filament/Material/Druckrichtung ändern die Bahnen und damit die Liegelage -> eigener Eintrag
     s = job.settings
-    # "v2": feineres Vorschau-Netz (alte, grobe Vorschauen werden neu berechnet)
-    extra = json.dumps([s.get("filament"), s.get("material"), s.get("print_rot"), "v2"], sort_keys=True)
+    # "v3": Vorschau zeigt die Modellform (alte Vorschauen werden neu berechnet)
+    extra = json.dumps([s.get("filament"), s.get("material"), s.get("print_rot"), "v3"], sort_keys=True)
     return hashlib.md5(((job.content or job.source) + extra).encode("utf-8")).hexdigest()[:12]
 
 

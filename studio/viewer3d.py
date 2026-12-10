@@ -32,7 +32,7 @@ void main(){
   vec3 key = normalize(vec3(-1.3,-0.6,1.4)); vec3 fill = normalize(vec3(1.2,-0.9,0.3));
   float hemi = 0.5 + 0.5*n.z;                                   // Himmel oben, Tisch unten
   // weiche, umhüllende Lichter: die winzigen Bahnen bleiben sichtbar, flimmern aber nicht hart
-  float d = (0.55 + 0.45*dot(n,key))*0.55 + max(dot(n,fill),0.0)*0.15 + mix(0.10, 0.24, hemi);
+  float d = (0.35 + 0.65*dot(n,key))*0.62 + max(dot(n,fill),0.0)*0.16 + mix(0.08, 0.22, hemi);
   vec3 h = normalize(key + v);
   float spec = pow(max(dot(n,h),0.0), 24.0)*0.10;               // matter Kunststoff
   float rim = pow(1.0-max(dot(n,v),0.0),4.0)*0.12;
@@ -123,8 +123,10 @@ class Viewer3D(QOpenGLWidget):
             np.add.at(vn, faces[:, k], n)
         vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-        # Druckbahnen sind runde Röhren: weiche Punktnormalen zeigen sie wie im Druck, ohne Facetten
+        # Rundungen weich, echte Kanten (> 30°) scharf: so wirken CAD-Flächen sauber und eben
         nn = vn[faces]                                                   # (m,3,3)
+        sharp = np.einsum("mkj,mj->mk", nn, n) < 0.866
+        nn = np.where(sharp[:, :, None], n[:, None, :], nn)
         self.tri = np.concatenate([tri, nn], axis=2).reshape(-1, 6).astype(np.float32)
         self.verts = v
         lo, hi = v.min(axis=0), v.max(axis=0)

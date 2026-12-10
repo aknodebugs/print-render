@@ -183,6 +183,8 @@ def _build_assembly(a):
         m = Matrix(e["plate_to_assembly"])
         m.translation = m.translation * 0.001
         for ob in [o for o in bpy.data.objects if o.parent == proot]:
+            ob["pr_src3mf"] = str((base / e["gcode_3mf"]).resolve())      # Modellform für die Studio-Vorschau
+            ob["pr_offset_mm"] = [float(x) for x in stats["offset_mm"]]
             ob.parent = root
             ob["pr_asm"] = [x for row in m for x in row]
         bpy.data.objects.remove(proot, do_unlink=True)
@@ -234,6 +236,9 @@ def run_blender(a) -> int:
                                  preset_override=a.material, colour_override=a.colour,
                                  filament_override=a.filament, support=res.support)
     t_build = time.perf_counter() - t1
+    for ob in [o for o in bpy.data.objects if o.parent == root]:
+        ob["pr_src3mf"] = str(Path(a.input).resolve())                    # Modellform für die Studio-Vorschau
+        ob["pr_offset_mm"] = [float(x) for x in stats["offset_mm"]]
     print(f"Geometrie: {stats['objects']} Objekt(e), {stats['verts']:,} Vertices, "
           f"{stats['faces']:,} Faces  (G-Code {t_parse:.1f} s, Mesh {t_build:.1f} s)")
     for f in plate.filaments:

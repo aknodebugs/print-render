@@ -66,6 +66,48 @@ def cluster_decimate(verts: np.ndarray, faces: np.ndarray, cell: float) -> tuple
 
 # --------------------------------------------------------------------------- nur in Blender
 
+_MODEL_CACHE: dict = {}
+
+
+def _model_world(ob, done: set, log=print):
+    """Modellnetz aus der 3MF in die Lage des Druckbahn-Objekts bringen (Vorschau).
+    None: keine Modellform (Kaufteil, alte Szene, Form passt nicht) -> Bahnen nehmen.
+    Leeres Netz: Modell dieser Datei steckt schon in einem anderen Objekt desselben Teils."""
+    src = ob.get("pr_src3mf")
+    if not src:
+        return None
+    if src in done:
+        return np.zeros((0, 3)), np.zeros((0, 3), np.int64)
+    try:
+        if src not in _MODEL_CACHE:
+            from .assembly import plate_model_mesh
+            _MODEL_CACHE[src] = plate_model_mesh(Path(src))
+        v_mm, f = _MODEL_CACHE[src]
+    except Exception as e:                              # Vorschau darf nie scheitern
+        log(f"Vorschau: Modellform nicht lesbar ({e}) – Druckbahnen werden gezeigt")
+        return None
+    off = np.array(list(ob.get("pr_offset_mm", (0, 0, 0))), np.float64)
+    local = (v_mm - off) * 0.001
+    # Sicherheitsprüfung: Modell muss auf den Bahnen liegen (Höhe und Mitte), sonst Bahnen zeigen
+    tv, _ = _mesh_local(ob)
+    lo_t, hi_t, lo_m, hi_m = tv.min(0), tv.max(0), local.min(0), local.max(0)
+    tol = 0.003 + 0.03 * float(np.linalg.norm(hi_t - lo_t))
+    if abs((hi_m[2] - lo_m[2]) - (hi_t[2] - lo_t[2])) > tol or             np.abs((lo_m + hi_m)[:2] / 2 - (lo_t + hi_t)[:2] / 2).max() > tol:
+        log("Vorschau: Modellform passt nicht exakt auf die Druckbahnen – Druckbahnen werden gezeigt")
+        return None
+    done.add(src)
+    m = np.array(ob.matrix_world)
+    return local @ m[:3, :3].T + m[:3, 3], f
+
+
+def _mesh_local(ob) -> tuple[np.ndarray, np.ndarray]:
+    me = ob.data
+    n = len(me.vertices)
+    co = np.empty(n * 3, np.float32)
+    me.vertices.foreach_get("co", co)
+    return co.reshape(-1, 3).astype(np.float64), None
+
+
 def _mesh_world(ob) -> tuple[np.ndarray, np.ndarray]:
     me = ob.data
     me.calc_loop_triangles()
@@ -99,8 +141,12 @@ def export_poses(objs, layouts: list[str], out_dir: Path, mood: dict, log=print)
         bpy.context.view_layer.update()      # matrix_world erst danach aktuell (sonst alte Lage)
         vis = [o for o in objs if not o.hide_render and o.type == "MESH"]
         vs, fs, off = [], [], 0
+        done_src = set()
         for ob in vis:
-            v, f = _mesh_world(ob)
+            mv = _model_world(ob, done_src, log)       # glatte Modellform statt Druckbahnen
+            v, f = mv if mv is not None else _mesh_world(ob)
+            if len(v) == 0:
+                continue
             vs.append(v)
             fs.append(f + off)
             off += len(v)
