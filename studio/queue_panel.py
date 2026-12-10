@@ -1,66 +1,82 @@
-"""Übersicht – Arbeitsbereich „Als Nächstes“: Warteschlange anklicken, wählen was gerendert wird,
-Perspektive direkt neben der 3D-Vorschau einstellen. Nichts davon steckt in einem Untermenü."""
+"""3D-Ausrichten + „Was rendern“ für einen Auftrag, an zwei Stellen:
+
+* Übersicht (quick=True): „Schnell ansehen & rendern“ – eine hineingezogene Datei ansehen, ausrichten
+  und mit einem Klick rendern. Sie kommt erst beim Klick auf „Rendern“ in die Warteschlange.
+* Seite „Aufträge“ (quick=False): Einstellungen des in der Tabelle gewählten Auftrags.
+"""
 from __future__ import annotations
 
 import json
 import shutil
-import time
-from html import escape
+from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QEvent, QProcess, Qt, QTimer
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
-                               QListWidgetItem, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtCore import QProcess, Qt, QTimer
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
+                               QPushButton, QVBoxLayout, QWidget)
 
 from . import core, theme
 from .custom_page import POSE_DIR, _key
 from .viewer3d import Viewer3D
 
-VIEW_NAME = "ansicht"          # die auf der Übersicht eingestellte Perspektive (eine je Auftrag)
-NEW_SECONDS = 180
+VIEW_NAME = "ansicht"          # die hier eingestellte Perspektive (eine je Auftrag)
+EXTS = (".step", ".stp", ".stl", ".3mf")
 
 
-class QueuePanel(QFrame):
-    def __init__(self, win):
+class JobEditor(QFrame):
+    def __init__(self, win, quick: bool):
         super().__init__()
         self.win = win
+        self.quick = quick
         self.setObjectName("card")
+        self.job: core.Job | None = None
         self.proc: QProcess | None = None
-        self.proc_job: str | None = None
+        self.proc_job = None
         self.meta: dict | None = None
         self.pose_dir = None
         self._loading = False
-        self._ids: list[str] = []
-        self._save_timer = QTimer(self, singleShot=True, interval=700)
+        self._save_timer = QTimer(self, singleShot=True, interval=500)
         self._save_timer.timeout.connect(self._save_view)
 
         root = QHBoxLayout(self)
         root.setContentsMargins(18, 14, 18, 16)
         root.setSpacing(14)
 
-        # --- links: Warteschlange
-        lv = QVBoxLayout()
-        t = QLabel("ALS NÄCHSTES")
-        t.setObjectName("cardtitle")
-        lv.addWidget(t)
-        self.list = QListWidget()
-        self.list.setMinimumWidth(240)
-        self.list.setMaximumWidth(320)
-        self.list.currentRowChanged.connect(self._select)
-        lv.addWidget(self.list, 1)
-        hint = QLabel("Anklicken zum Einstellen")
-        hint.setObjectName("muted")
-        lv.addWidget(hint)
-        root.addLayout(lv)
+        if quick:
+            lv = QVBoxLayout()
+            t = QLabel("SCHNELL ANSEHEN & RENDERN")
+            t.setObjectName("cardtitle")
+            lv.addWidget(t)
+            self.file_lbl = QLabel("Eine STEP/STL/3MF-Datei ins Fenster ziehen und „Ansehen & ausrichten“ "
+                                   "wählen – oder hier öffnen.")
+            self.file_lbl.setWordWrap(True)
+            self.file_lbl.setObjectName("muted")
+            lv.addWidget(self.file_lbl)
+            b_open = QPushButton("Datei öffnen …")
+            b_open.clicked.connect(self._open_file)
+            lv.addWidget(b_open)
+            lv.addStretch(1)
+            self.b_now = QPushButton("Jetzt rendern")
+            self.b_now.setObjectName("primary")
+            self.b_now.setToolTip("Sofort rendern – ein laufender Auftrag wird unterbrochen und läuft danach weiter")
+            self.b_now.clicked.connect(lambda: self._submit(now=True))
+            lv.addWidget(self.b_now)
+            self.b_queue = QPushButton("Als Nächstes einreihen")
+            self.b_queue.setToolTip("An die Spitze der Warteschlange, der laufende Auftrag wird noch fertig")
+            self.b_queue.clicked.connect(lambda: self._submit(now=False))
+            lv.addWidget(self.b_queue)
+            lw = QWidget()
+            lw.setLayout(lv)
+            lw.setFixedWidth(230)
+            root.addWidget(lw)
 
-        # --- Mitte: 3D-Vorschau
         mv = QVBoxLayout()
         self.title = QLabel("")
         self.title.setStyleSheet("font-size: 15px; font-weight: 600;")
         mv.addWidget(self.title)
         self.view = Viewer3D()
-        self.view.setMinimumHeight(300)
-        self.view.message = "Auftrag links anklicken"
+        self.view.setMinimumHeight(300 if quick else 240)
+        self.view.message = "Datei hineinziehen" if quick else "Auftrag in der Tabelle anklicken"
         self.view.changed.connect(self._view_changed)
         mv.addWidget(self.view, 1)
         self.status = QLabel("Ziehen: Kamera kreisen · rechts ziehen: Teil drehen · Mausrad: Abstand · "
@@ -70,7 +86,6 @@ class QueuePanel(QFrame):
         mv.addWidget(self.status)
         root.addLayout(mv, 1)
 
-        # --- rechts: was rendern + Perspektive
         side = QVBoxLayout()
         side.setSpacing(6)
         side.addWidget(self._label("Was rendern"))
@@ -103,7 +118,7 @@ class QueuePanel(QFrame):
             b = QPushButton(sym)
             b.setObjectName("tool")
             b.setToolTip(tip)
-            b.setAutoRepeat(sym not in "↺")
+            b.setAutoRepeat(sym != "↺")
             b.clicked.connect(fn)
             pg.addWidget(b, i // 3, i % 3)
         side.addLayout(pg)
@@ -126,7 +141,7 @@ class QueuePanel(QFrame):
         sw.setLayout(side)
         sw.setFixedWidth(250)
         root.addWidget(sw)
-        self.view.installEventFilter(self)
+        self._enable(False)
 
     @staticmethod
     def _label(t):
@@ -134,63 +149,53 @@ class QueuePanel(QFrame):
         lb.setStyleSheet(f"color: {theme.MUTED}; font-size: 12px;")
         return lb
 
-    # ------------------------------------------------------------------ Liste
-    def update_jobs(self, jobs, current):
-        wait = [j for j in jobs if j.state in ("wartend", "pausiert") and j is not current]
-        self.setVisible(bool(wait))
-        ids = [j.id for j in wait]
-        now = time.time()
-        if ids != self._ids:
-            sel = self.job_id()
-            self.list.blockSignals(True)
-            self.list.clear()
-            for i, j in enumerate(wait, 1):
-                it = QListWidgetItem()
-                it.setData(Qt.UserRole, j.id)
-                self.list.addItem(it)
-            self._ids = ids
-            row = ids.index(sel) if sel in ids else 0
-            self.list.setCurrentRow(row)
-            self.list.blockSignals(False)
-            if self.job_id() != getattr(self, "_shown", None):
-                self._select(self.list.currentRow())
-        for i, j in enumerate(wait):
-            tags = []
-            if j.message == "Vorrang":
-                tags.append("Vorrang")
-            if now - j.added < NEW_SECONDS:
-                tags.append("neu")
-            w = core.WHAT[core.render_what(j.settings)]
-            txt = f"{i + 1}.  {j.name}\n      {w}" + (f"  ·  {' · '.join(tags)}" if tags else "")
-            it = self.list.item(i)
-            if it.text() != txt:
-                it.setText(txt)
-                it.setToolTip(j.source)
+    def _enable(self, on: bool):
+        for b in self.what.buttons():
+            b.setEnabled(on)
+        self.layout_box.setEnabled(on)
+        if self.quick:
+            self.b_now.setEnabled(on)
+            self.b_queue.setEnabled(on)
 
-    def job_id(self):
-        it = self.list.currentItem()
-        return it.data(Qt.UserRole) if it else None
+    # ------------------------------------------------------------------ Auftrag
+    def open_path(self, path: str):
+        """Übersicht: Datei zum Ansehen laden (noch nicht in der Warteschlange)."""
+        j = core.Job(str(path), dict(self.win.settings.value()), content=core.fingerprint(str(path)))
+        j.settings["what"] = "ansicht"            # schnell ein Bild – genau so wie ausgerichtet
+        self.file_lbl.setText("Ausrichten wie gewünscht, dann rendern. Die Datei kommt erst mit "
+                              "„Jetzt rendern“ oder „Als Nächstes“ in die Warteschlange.")
+        self.set_job(j)
 
-    def job(self) -> core.Job | None:
-        jid = self.job_id()
-        with self.win.store.lock:
-            return next((j for j in self.win.store.jobs if j.id == jid), None)
+    def _open_file(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Datei ansehen und ausrichten", "", "CAD/3MF (*.step *.stp *.stl *.3mf)")
+        if f:
+            self.open_path(f)
 
-    def _select(self, _row):
-        j = self.job()
-        self._shown = j.id if j else None
-        self.meta = None
-        if not j:
+    def set_job(self, j: core.Job | None):
+        if j is self.job:
             return
-        self.title.setText(j.name)
-        self._loading = True
-        b = next(b for b in self.what.buttons() if b.property("what") == core.render_what(j.settings))
-        b.setChecked(True)
-        self._loading = False
-        self._update_note(j)
+        self.job = j
+        self.meta = None
+        self.pose_dir = None
         self.layout_box.blockSignals(True)
         self.layout_box.clear()
         self.layout_box.blockSignals(False)
+        if not j:
+            self.title.setText("")
+            self.view.verts = None
+            self.view.message = "Auftrag in der Tabelle anklicken"
+            self.view.update()
+            self._enable(False)
+            self.note.setText("")
+            return
+        self.title.setText(j.name)
+        self._enable(True)
+        self._loading = True
+        w = j.settings.get("what") if self.quick else core.render_what(j.settings)
+        b = next(b for b in self.what.buttons() if b.property("what") == (w if w in core.WHAT else "alles"))
+        b.setChecked(True)
+        self._loading = False
+        self._update_note()
         d = POSE_DIR / _key(j)
         if (d / "poses.json").is_file():
             self._load_poses(d)
@@ -200,10 +205,16 @@ class QueuePanel(QFrame):
             self.view.update()
             self._compute(j)
 
+    def _store(self):
+        """Änderungen am Auftrag speichern (nur wenn er in der Warteschlange steht)."""
+        if not self.quick and self.job is not None:
+            self.win.store.save()
+            self.win._refresh()
+
     # ------------------------------------------------------------------ Lagen (Hintergrund)
     def _compute(self, j: core.Job):
         if self.proc and self.proc.state() != QProcess.NotRunning:
-            return                          # nach dem laufenden geht es mit dem gewählten weiter
+            return                          # danach geht es mit dem gewählten weiter
         d = POSE_DIR / _key(j)
         shutil.rmtree(d, ignore_errors=True)
         jj = core.Job(j.source, dict(j.settings, layouts="all", video=False, what="bilder", custom_views=[]))
@@ -217,31 +228,30 @@ class QueuePanel(QFrame):
         self.proc.setWorkingDirectory(str(core.ROOT))
         self.proc.setProcessChannelMode(QProcess.MergedChannels)
         self.proc.readyReadStandardOutput.connect(self._read)
-        self.proc.finished.connect(lambda code, _s, jid=j.id, d=d: self._computed(jid, d, code))
-        self.proc_job = j.id
-        core.log(f"Übersicht: 3D-Vorschau vorbereiten für {j.name}")
+        self.proc.finished.connect(lambda code, _s, job=j, d=d: self._computed(job, d, code))
+        self.proc_job = j
+        core.log(f"3D-Vorschau vorbereiten für {j.name}")
         self.proc.start()
 
     def _read(self):
         txt = bytes(self.proc.readAllStandardOutput()).decode("utf-8", "replace")
         for line in txt.splitlines():
-            if line.startswith("Schritt:") and self.proc_job == self.job_id():
+            if line.startswith("Schritt:") and self.proc_job is self.job:
                 t, _, p = line[8:].partition("|")
                 self.view.message = ("3D-Vorschau wird vorbereitet: " + t.strip()
                                      + (f" ({float(p):.0f} %)" if p.strip() else ""))
                 self.view.update()
 
-    def _computed(self, jid, d, code):
+    def _computed(self, job, d, code):
         self.proc_job = None
-        if jid == self.job_id():
+        if job is self.job:
             if code == 0 and (d / "poses.json").is_file():
                 self._load_poses(d)
             else:
                 self.view.message = "3D-Vorschau fehlgeschlagen (Details im Protokoll)"
                 self.view.update()
-        j = self.job()
-        if j and j.id != jid and not (POSE_DIR / _key(j) / "poses.json").is_file():
-            self._compute(j)
+        elif self.job and not (POSE_DIR / _key(self.job) / "poses.json").is_file():
+            self._compute(self.job)
 
     def _load_poses(self, d):
         try:
@@ -257,7 +267,7 @@ class QueuePanel(QFrame):
         for L in self.meta["layouts"]:
             self.layout_box.addItem(L["label"], L["key"])
         self.layout_box.blockSignals(False)
-        j = self.job()
+        j = self.job
         v = self._saved(j) if j else None
         if v:
             i = self.layout_box.findData(v["layout"])
@@ -271,6 +281,8 @@ class QueuePanel(QFrame):
             self.view.set_params(az=-35.0, el=20.0, yaw=0.0, zoom=1.0, pan_x=0.0, pan_y=0.0)
         self._layout_changed()
         self._loading = False
+        if self.quick and j and not v:
+            self._save_view()                  # Schnell-Render: die Standardansicht gilt sofort
 
     def _layout_changed(self, *_):
         key = self.layout_box.currentData()
@@ -281,11 +293,6 @@ class QueuePanel(QFrame):
         self._view_changed()
 
     # ------------------------------------------------------------------ Einstellen
-    def eventFilter(self, obj, e):
-        if obj is self.view and e.type() in (QEvent.MouseButtonPress, QEvent.Wheel):
-            self._loading = False
-        return False
-
     def _nudge(self, az=0.0, el=0.0, yaw=0.0, zoom=1.0):
         v = self.view
         v.set_params(az=v.az + az, el=v.el + el, yaw=v.yaw + yaw, zoom=v.zoom * zoom)
@@ -294,14 +301,15 @@ class QueuePanel(QFrame):
         self.view.set_params(az=-35.0, el=20.0, yaw=0.0, zoom=1.0, pan_x=0.0, pan_y=0.0)
 
     def _view_changed(self):
-        if not self._loading and self.meta and self.job():
+        if not self._loading and self.meta and self.job:
             self._save_timer.start()
 
-    def _saved(self, j) -> dict | None:
+    @staticmethod
+    def _saved(j) -> dict | None:
         return next((v for v in (j.settings.get("custom_views") or []) if v.get("name") == VIEW_NAME), None)
 
     def _save_view(self):
-        j, key = self.job(), self.layout_box.currentData()
+        j, key = self.job, self.layout_box.currentData()
         if not j or not key:
             return
         v = self.view
@@ -311,11 +319,11 @@ class QueuePanel(QFrame):
         with self.win.store.lock:
             others = [x for x in (j.settings.get("custom_views") or []) if x.get("name") != VIEW_NAME]
             j.settings["custom_views"] = others + [cv]
-            self.win.store.save()
-        self._update_note(j)
+        self._store()
+        self._update_note()
 
     def _what_changed(self, b):
-        j = self.job()
+        j = self.job
         if not j or self._loading:
             return
         k = b.property("what")
@@ -323,26 +331,46 @@ class QueuePanel(QFrame):
             j.settings["what"] = k
             if k in ("alles", "video"):
                 j.settings["video"] = True
-            if k == "ansicht" and not self._saved(j) and self.layout_box.currentData():
-                self._save_view()
-            self.win.store.save()
-        self._update_note(j)
-        self.update_jobs_text()
+        if k == "ansicht" and not self._saved(j) and self.layout_box.currentData():
+            self._save_view()
+        self._store()
+        self._update_note()
 
-    def update_jobs_text(self):
-        with self.win.store.lock:
-            jobs = list(self.win.store.jobs)
-        self.update_jobs(jobs, self.win.runner.job)
-
-    def _update_note(self, j):
-        w = core.render_what(j.settings)
+    def _update_note(self):
+        j = self.job
+        if not j:
+            return
+        w = j.settings.get("what") if self.quick else core.render_what(j.settings)
+        w = w if w in core.WHAT else "alles"
         has = self._saved(j) is not None
         txt = {"alles": "Alle Fotos und die Kamerafahrt (4K).",
                "bilder": "Alle Fotos, keine Kamerafahrt.",
                "video": "Nur die Kamerafahrt (4K), keine Fotos.",
-               "ansicht": "Nur ein Bild – genau so, wie links eingestellt (4K)."}[w]
+               "ansicht": "Ein Bild in 4K – genau so, wie in der Vorschau ausgerichtet."}[w]
         if has and w in ("alles", "bilder"):
             txt += " Die eingestellte Perspektive kommt als zusätzliches Bild dazu."
         if w == "ansicht" and not has:
-            txt += " Perspektive einstellen, sobald die Vorschau da ist."
+            txt += " Die Perspektive lässt sich einstellen, sobald die Vorschau da ist."
+        if not self.quick and j.state in ("fertig", "abgebrochen", "fehler"):
+            txt += " Mit „Erneut“ wird der Auftrag mit diesen Einstellungen gerendert."
         self.note.setText(txt)
+
+    # ------------------------------------------------------------------ Übersicht: rendern
+    def _submit(self, now: bool):
+        j = self.job
+        if not j:
+            return
+        if j.settings.get("what") == "ansicht" and not self._saved(j):
+            self._save_view()
+        new = self.win.store.add(j.source, j.settings)
+        if now:
+            self.win.runner.prioritize([new])
+            msg = "wird jetzt gerendert"
+        else:
+            self.win.store.to_front([new])
+            msg = "kommt als Nächstes dran"
+        core.log(f"Schnell rendern: {new.name} ({core.WHAT[core.render_what(new.settings)]}) – {msg}")
+        self.status.setText(f"{new.name} {msg} – Fortschritt oben, Bild danach in der Galerie.")
+        # ab hier eine neue Kopie bearbeiten (der eingereihte Auftrag bleibt so, wie er abgeschickt wurde)
+        self.job = core.Job(j.source, json.loads(json.dumps(j.settings)), content=j.content)
+        self.win._refresh()

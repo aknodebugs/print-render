@@ -258,10 +258,10 @@ class Dashboard(QWidget):
         hv.addLayout(row)
         root.addWidget(hero)
 
-        # --- Warteschlange: was als Nächstes drankommt (neu Hineingezogenes sofort sichtbar)
-        from .queue_panel import QueuePanel
-        self.queue_panel = QueuePanel(win)
-        root.addWidget(self.queue_panel)
+        # --- Schnell ansehen & rendern: eine hineingezogene Datei ausrichten und rendern
+        from .queue_panel import JobEditor
+        self.quick = JobEditor(win, quick=True)
+        root.addWidget(self.quick)
 
         # --- Kennzahlen
         grid = QGridLayout()
@@ -473,7 +473,6 @@ class Dashboard(QWidget):
         self.b_pause.setText("Fortsetzen" if r.user_paused else "Pause")
         self.b_stop.setEnabled(job is not None)
         self.s_queue.set(str(waiting), "wartend")
-        self.queue_panel.update_jobs(jobs, job)
         self.s_done.set(str(done), f"{images} Bilder")
         g = r.gate
         lim = w.cfg["power"]["pause_gpu_percent"]

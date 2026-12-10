@@ -195,8 +195,8 @@ class RenderSettings(QWidget):
 
 
 class DropOverlay(QWidget):
-    """Erscheint beim Hineinziehen von Dateien: links "Mit Vorrang", rechts "Hinten anstellen".
-    Strg gedrückt halten = immer mit Vorrang."""
+    """Erscheint beim Hineinziehen von Dateien: "Ansehen & ausrichten" (Übersicht, noch nicht in der
+    Warteschlange), "Mit Vorrang" oder "Hinten anstellen". Strg gedrückt halten = immer mit Vorrang."""
 
     def __init__(self, win):
         super().__init__(win)
@@ -208,7 +208,7 @@ class DropOverlay(QWidget):
     def _zone(self, e) -> str:
         if e.modifiers() & Qt.ControlModifier:
             return "front"
-        return "front" if e.position().x() < self.width() / 2 else "back"
+        return ("view", "front", "back")[min(2, int(3 * e.position().x() / max(1, self.width())))]
 
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
@@ -232,17 +232,22 @@ class DropOverlay(QWidget):
         paths = [u.toLocalFile() for u in e.mimeData().urls()]
         e.acceptProposedAction()
         # erst nach dem Ablegen hinzufügen (Duplikat-Hinweise sind modal)
-        QTimer.singleShot(0, lambda: self.win._add(paths, front=(z == "front")))
+        if z == "view":
+            QTimer.singleShot(0, lambda: self.win._view_file(paths))
+        else:
+            QTimer.singleShot(0, lambda: self.win._add(paths, front=(z == "front")))
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.fillRect(self.rect(), QColor(10, 10, 14, 215))
         w, h, m = self.width(), self.height(), 24
-        zones = [("front", "Mit Vorrang", "als Nächstes rendern  ·  der laufende Auftrag wird noch fertig", "#8B5CF6"),
+        zones = [("view", "Ansehen & ausrichten", "auf der Übersicht ansehen, Perspektive einstellen,\n"
+                                                  "dann mit einem Klick rendern", "#EC4899"),
+                 ("front", "Mit Vorrang", "als Nächstes rendern\nder laufende Auftrag wird noch fertig", "#8B5CF6"),
                  ("back", "Hinten anstellen", "normal in die Warteschlange", "#5B6270")]
         for i, (key, title, sub, col) in enumerate(zones):
-            r = QRectF(m + i * w / 2, m, w / 2 - 1.5 * m, h - 2 * m)
+            r = QRectF(m + i * (w - m) / 3, m, (w - m) / 3 - m, h - 2 * m)
             hot = key == self.hot
             c = QColor(col)
             c.setAlpha(110 if hot else 40)
@@ -252,14 +257,14 @@ class DropOverlay(QWidget):
             p.drawRoundedRect(r, 18, 18)
             p.setPen(QColor("#FFFFFF" if hot else "#B8BCC6"))
             f = p.font()
-            f.setPointSizeF(22)
+            f.setPointSizeF(20)
             f.setBold(True)
             p.setFont(f)
             p.drawText(r.adjusted(0, 0, 0, -40), Qt.AlignCenter, title)
             f.setPointSizeF(11)
             f.setBold(False)
             p.setFont(f)
-            p.drawText(r.adjusted(0, 70, 0, 0), Qt.AlignCenter, sub)
+            p.drawText(r.adjusted(14, 70, -14, 0), Qt.AlignCenter | Qt.TextWordWrap, sub)
         p.setPen(QColor("#9AA0A6"))
         p.drawText(QRectF(0, h - m - 2, w, m), Qt.AlignCenter, "Tipp: Strg gedrückt halten = immer mit Vorrang")
 
@@ -399,7 +404,7 @@ class MainWindow(QMainWindow):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.doubleClicked.connect(self._open_output)
-        v.addWidget(self.table)
+        v.addWidget(self.table, 3)
         h = QHBoxLayout()
         for label, fn in (("Dateien hinzufügen …", self._add_files), ("Ordner hinzufügen …", self._add_folder),
                           ("Jetzt rendern", self._render_selected), ("Pause", self._toggle_pause),
@@ -411,7 +416,33 @@ class MainWindow(QMainWindow):
             if label == "Pause":
                 self.pause_btn = b
         v.addLayout(h)
+        # Einstellungen des gewählten Auftrags: was rendern, Perspektive, Lage
+        from .queue_panel import JobEditor
+        self.job_editor = JobEditor(self, quick=False)
+        v.addWidget(self.job_editor, 4)
+        self.table.itemSelectionChanged.connect(self._job_selected)
         return w
+
+    def _job_selected(self):
+        sel = self._selected()
+        self.job_editor.set_job(sel[0] if len(sel) == 1 else None)
+
+    def _view_file(self, paths):
+        """Hineingezogene Datei auf der Übersicht ansehen und ausrichten (noch nicht einreihen)."""
+        files = []
+        for p in paths:
+            q = Path(p)
+            if q.is_dir():
+                files += sorted(x for x in q.rglob("*") if x.suffix.lower() in (".step", ".stp", ".stl", ".3mf"))
+            elif q.suffix.lower() in (".step", ".stp", ".stl", ".3mf"):
+                files.append(q)
+        if not files:
+            self.status.setText("Keine STEP/STL/3MF-Datei dabei")
+            return
+        self._goto(0)
+        self.dashboard.quick.open_path(str(files[0]))
+        if len(files) > 1:
+            self.status.setText(f"Angesehen wird {files[0].name} – die anderen {len(files) - 1} bitte einzeln ziehen")
 
     def _print_tab(self):
         from .print_page import PrintDirectionPage
