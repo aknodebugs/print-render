@@ -417,18 +417,17 @@ class JobEditor(QFrame):
             m = re.search(r"\((\d+) Frames\)", line)
             if line.startswith("Schritt:") and m:
                 self._vtotal = int(m.group(1))
+                if getattr(self.win, "vprev", None):
+                    self.win.vprev["total"] = self._vtotal
             m = re.match(r"Fra:(\d+)", line)
             if m:
                 self._vframes = max(self._vframes, int(m.group(1)))
             elif line.startswith("Schritt:") and not self._vtotal:
-                self.vprev_lbl.setText(line[8:].partition("|")[0].strip())
+                self.vprev_lbl.setText(line[8:].partition("|")[0].strip() + " – läuft auf der Übersicht")
                 if getattr(self.win, "vprev", None):
-                    self.win.vprev["label"] = self.vprev_lbl.text()
-        if self._vtotal and self._vframes:
-            self.vprev_lbl.setText(f"Bild {self._vframes} von {self._vtotal} "
-                                   f"({100 * self._vframes / self._vtotal:.0f} %)")
-            if getattr(self.win, "vprev", None):
-                self.win.vprev["label"] = self.vprev_lbl.text()
+                    self.win.vprev["label"] = line[8:].partition("|")[0].strip()
+        if self._vtotal:
+            self.vprev_lbl.setText("Kamerafahrt wird gerendert – Fortschritt und Bild auf der Übersicht")
 
     def _vdone(self, d, code):
         self.b_vprev.setText("Video-Vorschau (schnell)")

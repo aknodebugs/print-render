@@ -543,6 +543,31 @@ class Dashboard(QWidget):
             if not self._vp_timer.isActive():
                 self._vp_i = -1
                 self._vp_timer.start(int(1000 / v.get("fps", 15)))
+            # Fortschritt aus den fertigen Einzelbildern (Blender 5 meldet keine "Fra:"-Zeilen mehr)
+            n, tot = len(list(Path(v["dir"]).glob("f_*.jpg"))), v.get("total", 0)
+            if n and not v.get("t_first"):
+                v["t_first"], v["n_first"] = time.time(), n
+            if not v.get("done") and tot and n:
+                spf = (time.time() - v["t_first"]) / max(n - v["n_first"], 1) if n > v["n_first"] else 0
+                left = f"  ·  noch ca. {max(1, round((tot - n) * spf))} s" if spf else ""
+                v["label"] = f"Bild {n} von {tot}"
+                prog, eta = n / tot, f"{100 * n / tot:.0f} %{left}"
+            elif v.get("done"):
+                prog, eta = 1.0, "fertig – läuft in Schleife, Klick aufs Bild: als MP4 öffnen"
+            else:
+                prog, eta = None, v.get("label", "")
+            if not job:                         # nichts anderes läuft: Statuskarte gehört der Vorschau
+                self.dot.setStyleSheet(f"color: {theme.OK}; font-size: 20px;")
+                self.state.setText("Video-Vorschau" if not v.get("done") else "Video-Vorschau fertig")
+                self.file.setText(v.get("name", ""))
+                self.msg.setText(v.get("label", "") + f"  ·  {v.get('fps', 15)} Bilder/s, klein und grob – "
+                                 "nur für Tempo und Kamerafahrt")
+                if prog is None:
+                    self.bar.setRange(0, 0)
+                else:
+                    self.bar.setRange(0, 1000)
+                    self.bar.setValue(int(prog * 1000))
+                self.eta.setText(eta)
             self.why.setText(f"VIDEO-VORSCHAU  ·  {v.get('name', '')}  ·  {v.get('label', '')}")
             self.hero_img.setToolTip("Video-Vorschau läuft in Schleife – klicken: als MP4 öffnen"
                                      if v.get("done") else "Video-Vorschau wird gerendert")
