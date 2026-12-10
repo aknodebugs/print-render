@@ -538,6 +538,7 @@ class MainWindow(QMainWindow):
         for j in self._selected():
             if j is self.runner.job:
                 self.runner.cancel_current()
+                self.runner.user_paused = True      # danach nichts von selbst starten
             elif j.state in ("wartend", "pausiert"):
                 j.state = "abgebrochen"
         self.store.save()

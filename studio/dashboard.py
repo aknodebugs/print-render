@@ -465,8 +465,9 @@ class Dashboard(QWidget):
         if not j:
             return
         r.cancel_current()
+        r.user_paused = True          # danach nichts von selbst starten – weiter mit "Fortsetzen"
         j.message = "von Hand abgebrochen"
-        core.log(f"Abgebrochen (Übersicht): {j.name}")
+        core.log(f"Abgebrochen (Übersicht): {j.name} – pausiert, weiter mit „Fortsetzen“")
         self.win.store.save()
         self.win._refresh()
 
