@@ -1,6 +1,6 @@
 {
   "label": "Gaming (RGB)",
-  "notes": "Dunkles Zimmer, schwarzer Tisch, LED-Streifen an der Wand. Hauptlicht seitlich wie eine Schreibtischlampe (klarer Schlagschatten), wenig Fuell- und Umgebungslicht. Pink/Lila-Kantenlicht setzt farbige Reflexe aufs Teil. Farben mit --accent aenderbar.",
+  "notes": "Dunkles Zimmer, schwarz gebeizter Holztisch (Teil liegt direkt auf der Platte, Maserung und Gebrauchsspuren sichtbar), LED-Streifen an der Wand. Hauptlicht seitlich wie eine Schreibtischlampe (klarer Schlagschatten), wenig Fuell- und Umgebungslicht. Pink/Lila-Kantenlicht setzt farbige Reflexe aufs Teil. Farben mit --accent aenderbar.",
   "lens_mm": 50,
   "exposure": -0.35,
   "look": "AgX - Medium High Contrast",
@@ -15,7 +15,8 @@
   "environment": {
     "type": "desk",
     "desk": "black",
-    "mat": "#121215",
+    "mat": null,
+    "grime": 0.3,
     "wall": "#1A1920",
     "wall_distance": 0.5,
     "decor": [

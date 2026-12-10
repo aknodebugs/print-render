@@ -209,7 +209,11 @@ class Dashboard(QWidget):
         self.b_folder = QPushButton("+ Ordner …")
         self.b_folder.setToolTip("Alle STEP/3MF/STL im Ordner und allen Unterordnern rendern; Duplikate werden übersprungen")
         self.b_folder.clicked.connect(win._add_folder)
-        for i, b in enumerate((self.b_now, self.b_pause, self.b_add, self.b_folder)):
+        self.b_stop = QPushButton("Abbrechen")
+        self.b_stop.setToolTip("Den Auftrag, der gerade gerendert wird, sofort beenden und aus der Warteschlange "
+                               "nehmen (Seite „Aufträge“: „Erneut“ holt ihn zurück; fertige Bilder bleiben)")
+        self.b_stop.clicked.connect(self._stop_current)
+        for i, b in enumerate((self.b_now, self.b_pause, self.b_stop, self.b_add, self.b_folder)):
             # nie schmaler als die Beschriftung
             b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             f = QFont(b.font())
@@ -217,7 +221,10 @@ class Dashboard(QWidget):
             texts = ["Pause", "Fortsetzen"] if b is self.b_pause else [b.text()]
             w = max(QFontMetrics(f).horizontalAdvance(t) for t in texts)
             b.setMinimumWidth(w + 2 * 16 + 18)           # Stylesheet-Innenabstand 16 px je Seite
-            btns.addWidget(b, i // 2, i % 2)
+            if i < 3:
+                btns.addWidget(b, 0, 2 * i, 1, 2)        # oben: Jetzt rendern | Pause | Abbrechen
+            else:
+                btns.addWidget(b, 1, 3 * (i - 3), 1, 3)  # unten: + Datei | + Ordner
         left.addLayout(btns)
         lw = QWidget()
         lw.setLayout(left)
@@ -412,6 +419,17 @@ class Dashboard(QWidget):
         self._recent = [p for _, p in found[:n]]
         return self._recent
 
+    def _stop_current(self):
+        r = self.win.runner
+        j = r.job
+        if not j:
+            return
+        r.cancel_current()
+        j.message = "von Hand abgebrochen"
+        core.log(f"Abgebrochen (Übersicht): {j.name}")
+        self.win.store.save()
+        self.win._refresh()
+
     def refresh(self):
         w = self.win
         r = w.runner
@@ -438,6 +456,7 @@ class Dashboard(QWidget):
         self.why.setText(r.status.split(": ", 1)[-1] if ":" in r.status else r.status)
         self._progress(job)
         self.b_pause.setText("Fortsetzen" if r.user_paused else "Pause")
+        self.b_stop.setEnabled(job is not None)
         self.s_queue.set(str(waiting), "wartend")
         self.queue_panel.update_jobs(jobs, job)
         self.s_done.set(str(done), f"{images} Bilder")
