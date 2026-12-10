@@ -24,6 +24,7 @@ SIM_FRAMES = 160
 DEBUG = False
 LAYOUTS = ("upright", "stable", "lean", "stacked", "beside", "lying", "flipped", "assembled", "exploded")
 ASSEMBLY_LAYOUTS = ("assembled", "exploded")
+EXPLODE_SEED = 5          # Anordnung "auseinandergebaut": andere Zahl = andere Reihenfolge, Drehung, Abstände
 
 
 @dataclass
@@ -255,7 +256,7 @@ def simulate(parts: list[Part], poses: list[Pose], frames=SIM_FRAMES) -> list[Po
     return out
 
 
-def _grid(parts: list[Part], rots: list[Matrix], gap_rel=0.18) -> list[Pose]:
+def _grid(parts: list[Part], rots: list[Matrix], gap_rel=0.18, row_factor=1.5) -> list[Pose]:
     """Teile in Reihen nebeneinander auf dem Tisch (grösste vorne links), mittig um den Ursprung."""
     boxes = []
     for p, r in zip(parts, rots):
@@ -264,7 +265,7 @@ def _grid(parts: list[Part], rots: list[Matrix], gap_rel=0.18) -> list[Pose]:
     sizes = [max(b[1] - b[0], b[3] - b[2]) for b in boxes]
     gap = gap_rel * float(np.mean(sizes))
     area = sum((b[1] - b[0] + gap) * (b[3] - b[2] + gap) for b in boxes)
-    row_w = max(max(b[1] - b[0] for b in boxes), math.sqrt(area) * 1.5)
+    row_w = max(max(b[1] - b[0] for b in boxes), math.sqrt(area) * row_factor)
     placed, x, y, row_d = [], 0.0, 0.0, 0.0
     for p, r, b in zip(parts, rots, boxes):
         w, d = b[1] - b[0], b[3] - b[2]
@@ -371,9 +372,14 @@ def apply(layout: str, parts: list[Part], log=print) -> bool:
         if len(printed) < 2:
             return False
         # jedes Teil liegt sicher (wie hingelegt, nicht unbedingt wie gedruckt), leicht verdreht
-        rng = np.random.default_rng(5)
-        rots = [Euler((0, 0, rng.uniform(-0.35, 0.35))).to_matrix() @ stable_rot(p) for p in printed]
-        poses = _grid(printed, rots)
+        rng = np.random.default_rng(EXPLODE_SEED)
+        if EXPLODE_SEED == 5:                    # Standard wie bisher: grösste zuerst, kaum verdreht
+            spin, gap, row = 0.35, 0.18, 1.5
+        else:                                    # Variante: andere Reihenfolge, frei gedreht, lockerer verteilt
+            printed = [printed[i] for i in rng.permutation(len(printed))]
+            spin, gap, row = math.pi, float(rng.uniform(0.12, 0.45)), float(rng.uniform(0.9, 2.4))
+        rots = [Euler((0, 0, rng.uniform(-spin, spin))).to_matrix() @ stable_rot(p) for p in printed]
+        poses = _grid(printed, rots, gap_rel=gap, row_factor=row)
         final = simulate(printed, poses)
         for p, start, pose in zip(printed, poses, final):
             if pose.loc.z < -0.002 or not all(math.isfinite(v) for v in pose.loc):

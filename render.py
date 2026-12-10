@@ -124,6 +124,8 @@ def _args():
     ap.add_argument("--video-layout", default="stable",
                     help="Anordnung(en) im Video, Komma-Liste (Standard: stable = sicher hingelegt). "
                          "auto = Einzelteil hingelegt, Baugruppe zusammengebaut + auseinandergebaut")
+    ap.add_argument("--explode-seed", type=int, default=5,
+                    help="Anordnung 'auseinandergebaut' variieren (5 = Standard, andere Zahl = andere Verteilung)")
     ap.add_argument("--long-edge", type=int,
                     help="Lange Bildkante in Pixel für Bilder und Videos (z. B. 1920 = 1080p, 3840 = 4K)")
     ap.add_argument("--seconds", type=float, default=12.0, help="Videolänge in Sekunden")
@@ -253,6 +255,8 @@ def run_blender(a) -> int:
 def _render_scene(a, name, root, stats, res) -> int:
     import bpy
 
+    from printrender import arrange as _arr
+    _arr.EXPLODE_SEED = a.explode_seed
     from printrender import blender_build as bb
 
     tag = a.material or (_slug(a.filament) if a.filament else "")

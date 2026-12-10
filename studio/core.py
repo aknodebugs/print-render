@@ -535,6 +535,8 @@ def render_command(cfg: dict, job: Job, source: str | None = None) -> list[str]:
     vlay = ["--video-layout", s.get("video_layout") or "stable"]
     if s.get("res") == "1080":
         cmd += ["--long-edge", "1920"]
+    if s.get("explode_seed") not in (None, 5):
+        cmd += ["--explode-seed", str(int(s["explode_seed"]))]
     if what == "alles":
         cmd += ["--video", "turntable", "--with-images"] + vlay
     elif what == "video":

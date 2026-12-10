@@ -127,6 +127,12 @@ class JobEditor(QFrame):
         self.layout_box = QComboBox()
         self.layout_box.currentIndexChanged.connect(self._layout_changed)
         side.addWidget(self.layout_box)
+        self.b_shuffle = QPushButton("Teile neu verteilen (zufällig)")
+        self.b_shuffle.setToolTip("Auseinandergebaut: andere Reihenfolge, Drehung und Abstände der Teile – "
+                                  "so oft klicken, bis es gefällt. Gilt für Bilder und Video dieses Auftrags.")
+        self.b_shuffle.clicked.connect(self._shuffle_exploded)
+        self.b_shuffle.setVisible(False)
+        side.addWidget(self.b_shuffle)
         side.addWidget(self._label("Format"))
         self.fmt = QComboBox()
         self.fmt.addItems(["16:9", "9:16"])
@@ -172,6 +178,11 @@ class JobEditor(QFrame):
         sw.setFixedWidth(250)
         sa = QScrollArea()
         sa.setWidget(sw)
+        # Mausrad über Auswahllisten: Leiste scrollen statt die Auswahl zu ändern (erst nach Klick ändern)
+        self._wheel_target = sa.verticalScrollBar()
+        for c in sw.findChildren(QComboBox):
+            c.setFocusPolicy(Qt.StrongFocus)
+            c.installEventFilter(self)
         sa.setWidgetResizable(True)
         sa.setFrameShape(QFrame.NoFrame)
         sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -179,6 +190,14 @@ class JobEditor(QFrame):
         sa.setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }")
         root.addWidget(sa)
         self._enable(False)
+
+    def eventFilter(self, obj, ev):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        if ev.type() == QEvent.Wheel and isinstance(obj, QComboBox) and not obj.view().isVisible():
+            QApplication.sendEvent(self._wheel_target, ev)
+            return True
+        return super().eventFilter(obj, ev)
 
     @staticmethod
     def _label(t):
@@ -362,8 +381,19 @@ class JobEditor(QFrame):
         if self.quick and j and not v:
             self._save_view()                  # Schnell-Render: die Standardansicht gilt sofort
 
+    def _shuffle_exploded(self):
+        import random
+        j = self.job
+        if not j:
+            return
+        j.settings["explode_seed"] = random.randint(6, 999_999)
+        core.log(f"Auseinandergebaut neu verteilt: {j.name} (Variante {j.settings['explode_seed']})")
+        self._store()
+        self.reload()
+
     def _layout_changed(self, *_):
         key = self.layout_box.currentData()
+        self.b_shuffle.setVisible(key == "exploded")
         if not key or not self.pose_dir:
             return
         z = np.load(self.pose_dir / f"{key}.npz")

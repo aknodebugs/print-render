@@ -25,7 +25,8 @@ def _key(job: core.Job) -> str:
     # Filament/Material/Druckrichtung ändern die Bahnen und damit die Liegelage -> eigener Eintrag
     s = job.settings
     # "v3": Vorschau zeigt die Modellform (alte Vorschauen werden neu berechnet)
-    extra = json.dumps([s.get("filament"), s.get("material"), s.get("print_rot"), "v3"], sort_keys=True)
+    extra = json.dumps([s.get("filament"), s.get("material"), s.get("print_rot"), "v3",
+                        *([s["explode_seed"]] if s.get("explode_seed") not in (None, 5) else [])], sort_keys=True)
     return hashlib.md5(((job.content or job.source) + extra).encode("utf-8")).hexdigest()[:12]
 
 
