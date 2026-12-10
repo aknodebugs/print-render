@@ -241,6 +241,11 @@ class Dashboard(QWidget):
         self.b_stop.setToolTip("Den Auftrag, der gerade gerendert wird, sofort beenden und aus der Warteschlange "
                                "nehmen (Seite „Aufträge“: „Erneut“ holt ihn zurück; fertige Bilder bleiben)")
         self.b_stop.clicked.connect(self._stop_current)
+        self.b_skip = QPushButton("Überspringen")
+        self.b_skip.setToolTip("Dieses Bauteil nie rendern: der laufende Auftrag wird beendet, es geht direkt mit dem "
+                               "nächsten weiter.\nAuch die Ordnerüberwachung legt es nicht wieder an "
+                               "(Seite „Aufträge“: „Erneut“ hebt das auf).")
+        self.b_skip.clicked.connect(self._skip_current)
         # Auflösung für neue Aufträge: 4K oder 1080p (1080p etwa 4x schneller)
         self.res_group = QButtonGroup(self)
         res_w = QWidget()
@@ -259,7 +264,7 @@ class Dashboard(QWidget):
             rl.addWidget(b)
         self.res_group.buttonClicked.connect(self._res_changed)
         for i, b in enumerate((self.b_now, self.b_photo, self.b_video, self.b_pause, self.b_stop,
-                               self.b_add, self.b_folder)):
+                               self.b_skip, self.b_add, self.b_folder)):
             # nie schmaler als die Beschriftung
             b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             f = QFont(b.font())
@@ -273,8 +278,9 @@ class Dashboard(QWidget):
         btns.addWidget(self.b_pause, 1, 0, 1, 2)         # Pause | Abbrechen | 4K/1080p
         btns.addWidget(self.b_stop, 1, 2, 1, 2)
         btns.addWidget(res_w, 1, 4, 1, 2)
-        btns.addWidget(self.b_add, 2, 0, 1, 3)           # + Datei | + Ordner
-        btns.addWidget(self.b_folder, 2, 3, 1, 3)
+        btns.addWidget(self.b_skip, 2, 0, 1, 2)          # Überspringen | + Datei | + Ordner
+        btns.addWidget(self.b_add, 2, 2, 1, 2)
+        btns.addWidget(self.b_folder, 2, 4, 1, 2)
         left.addLayout(btns)
         lw = QWidget()
         lw.setLayout(left)
@@ -608,6 +614,16 @@ class Dashboard(QWidget):
         self.win.store.save()
         self.win._refresh()
 
+    def _skip_current(self):
+        """Laufendes Bauteil dauerhaft überspringen und ohne Pause mit dem nächsten weitermachen."""
+        r = self.win.runner
+        j = r.job
+        if not j:
+            return
+        r.cancel_current(core.SKIPPED)
+        self.win.store.skip([j])
+        self.win._refresh()
+
     def refresh(self):
         w = self.win
         r = w.runner
@@ -638,6 +654,7 @@ class Dashboard(QWidget):
             self.why.setText(r.status.split(": ", 1)[-1] if ":" in r.status else r.status)
         self.b_pause.setText("Fortsetzen" if r.user_paused else "Pause")
         self.b_stop.setEnabled(job is not None)
+        self.b_skip.setEnabled(job is not None)
         self.s_queue.set(str(waiting), "wartend")
         self.s_done.set(str(done), f"{images} Bilder")
         g = r.gate

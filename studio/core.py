@@ -191,12 +191,14 @@ def log(msg: str) -> None:
 
 # --------------------------------------------------------------------------- Aufträge
 
+SKIPPED = "übersprungen"              # von Hand: dieses Bauteil nie rendern
+
 @dataclass
 class Job:
     source: str
     settings: dict
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
-    state: str = "wartend"            # wartend, läuft, pausiert, fertig, fehler, abgebrochen
+    state: str = "wartend"            # wartend, läuft, pausiert, fertig, fehler, abgebrochen, übersprungen
     phase: str = ""                   # aktueller Arbeitsschritt ("Schritt: ..." aus render.py)
     phase_pct: float = -1.0           # Prozent des Schritts, -1 = unbekannt
     phase_t0: float = 0.0
@@ -259,10 +261,19 @@ class JobStore:
         with self.lock:
             ids = {id(j) for j in jobs}
             for j in jobs:
-                if j.state in ("wartend", "pausiert", "abgebrochen", "fehler"):
+                if j.state in ("wartend", "pausiert", "abgebrochen", "fehler", SKIPPED):
                     j.state = "wartend"
                 j.message = "Vorrang"
             self.jobs[:] = list(jobs) + [j for j in self.jobs if id(j) not in ids]
+            self.save()
+
+    def skip(self, jobs: list[Job]) -> None:
+        """Bauteile dauerhaft nicht rendern: die Ordnerüberwachung legt sie auch nach Änderungen
+        nicht neu an (Inhaltsgleiche Kopien ebenfalls nicht). „Erneut“ hebt das wieder auf."""
+        with self.lock:
+            for j in jobs:
+                j.state, j.message, j.finished = SKIPPED, "übersprungen – wird nicht gerendert", time.time()
+                log(f"Übersprungen (von Hand): {j.source}")
             self.save()
 
     def next_waiting(self) -> Job | None:
@@ -404,6 +415,8 @@ def scan_folders(cfg: dict, store: JobStore) -> list[str]:
                 if now - mt < w["min_age_minutes"] * 60:
                     continue                          # wird vermutlich gerade noch bearbeitet
                 j = store.known(f)
+                if j is not None and j.state == SKIPPED:
+                    continue                          # von Hand übersprungen: nie automatisch rendern
                 stale = j is not None and j.state == "fertig" and j.finished < w.get("rerender_before", 0)
                 if j is not None and j.source_mtime >= mt and not stale:
                     continue
@@ -756,9 +769,9 @@ class Runner(threading.Thread):
                 j.message = "Quelle nicht erreichbar – wartet"
         return None, None
 
-    def cancel_current(self):
+    def cancel_current(self, state: str = "abgebrochen"):
         if self.job:
-            self.job.state = "abgebrochen"
+            self.job.state = state
             self._kill()
 
     def _reader(self, proc: subprocess.Popen, job: Job):
@@ -832,7 +845,7 @@ class Runner(threading.Thread):
                     self.proc, self.job, self.paused_since = None, None, 0.0
             elif self.proc is not None:
                 rc = self.proc.wait()
-                if self.job.state != "abgebrochen" and self.job.state != "wartend":
+                if self.job.state not in ("abgebrochen", "wartend", SKIPPED):
                     self.job.state = "fertig" if rc == 0 else "fehler"
                     if rc != 0 and not self.job.message.startswith("FEHLER"):
                         self.job.message = f"Blender-Rückgabewert {rc}: {self.last_line}"

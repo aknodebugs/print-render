@@ -283,7 +283,7 @@ class JobEditor(QFrame):
             j.settings.pop("filament", None)
         j.settings.pop("material", None)             # Filament legt das Material fest
         core.log(f"Filament für {j.name}: {v or 'aus der Datei'}")
-        if not self.quick and j.state in ("fertig", "abgebrochen", "fehler"):
+        if not self.quick and j.state in ("fertig", "abgebrochen", "fehler", "übersprungen"):
             self.status.setText("Filament geändert – mit „Erneut“ wird der Auftrag damit gerendert.")
         self._store()
         self.reload()
@@ -460,7 +460,7 @@ class JobEditor(QFrame):
             txt += " Die eingestellte Perspektive kommt als zusätzliches Bild dazu."
         if w == "ansicht" and not has:
             txt += " Die Perspektive lässt sich einstellen, sobald die Vorschau da ist."
-        if not self.quick and j.state in ("fertig", "abgebrochen", "fehler"):
+        if not self.quick and j.state in ("fertig", "abgebrochen", "fehler", "übersprungen"):
             txt += " Mit „Erneut“ wird der Auftrag mit diesen Einstellungen gerendert."
         self.note.setText(txt)
 

@@ -20,7 +20,7 @@ WARN = "#F5B94A"
 BAD = "#F87171"
 INFO = "#60A5FA"
 
-STATE_COLOURS = {"läuft": OK, "pausiert": WARN, "fertig": MUTED, "fehler": BAD, "abgebrochen": "#6B7280",
+STATE_COLOURS = {"läuft": OK, "pausiert": WARN, "fertig": MUTED, "fehler": BAD, "abgebrochen": "#6B7280", "übersprungen": "#565A63",
                  "wartend": INFO}
 
 

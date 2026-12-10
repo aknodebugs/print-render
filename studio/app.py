@@ -35,7 +35,8 @@ FORMATS = ["16:9", "9:16", "1:1", "4:5"]
 DISTANCES = {"nah": "nah", "normal": "normal", "weit": "weit"}
 PRINTERS = ["X1C", "X1E", "P1S", "P1P", "P2S", "A1", "A1M", "A2L", "H2D", "H2S", "H2C", "X2D"]
 STATE_COLOURS = {"läuft": "#5BD16A", "pausiert": "#F2B33D", "fertig": "#9AA0A6", "fehler": "#FF6B6B",
-                 "abgebrochen": "#7A7D85", "wartend": "#6FA8FF"}
+                 "abgebrochen": "#7A7D85", "wartend": "#6FA8FF",
+                 "übersprungen": "#565A63"}
 
 
 def _icon() -> QIcon:
@@ -410,13 +411,18 @@ class MainWindow(QMainWindow):
         h = QHBoxLayout()
         for label, fn in (("Dateien hinzufügen …", self._add_files), ("Ordner hinzufügen …", self._add_folder),
                           ("Jetzt rendern", self._render_selected), ("Pause", self._toggle_pause),
-                          ("Abbrechen", self._cancel), ("Erneut", self._retry), ("Entfernen", self._remove),
+                          ("Abbrechen", self._cancel), ("Überspringen", self._skip), ("Erneut", self._retry),
+                          ("Entfernen", self._remove),
                           ("Ausgabe öffnen", self._open_output)):
             b = QPushButton(label)
             b.clicked.connect(fn)
             h.addWidget(b)
             if label == "Pause":
                 self.pause_btn = b
+            if label == "Überspringen":
+                b.setToolTip("Gewählte Bauteile nie rendern – auch die Ordnerüberwachung legt sie nicht wieder an.\n"
+                             "Ein laufender Auftrag wird beendet, danach geht es mit dem nächsten weiter.\n"
+                             "„Erneut“ hebt das Überspringen auf.")
         v.addLayout(h)
         # Einstellungen des gewählten Auftrags: was rendern, Perspektive, Lage
         from .queue_panel import JobEditor
@@ -544,6 +550,17 @@ class MainWindow(QMainWindow):
             elif j.state in ("wartend", "pausiert"):
                 j.state = "abgebrochen"
         self.store.save()
+        self._refresh()
+
+    def _skip(self):
+        sel = self._selected()
+        if not sel:
+            return
+        for j in sel:
+            if j is self.runner.job:
+                self.runner.cancel_current(core.SKIPPED)    # weiter mit dem nächsten Auftrag, keine Pause
+        self.store.skip(sel)
+        self.status.setText(f"Übersprungen: {', '.join(j.name for j in sel[:5])}" + (" …" if len(sel) > 5 else ""))
         self._refresh()
 
     def _retry(self):

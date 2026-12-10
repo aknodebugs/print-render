@@ -350,7 +350,7 @@ class CustomViewPage(QWidget):
         views.append(self.current(f"eigene_{n}"))
         with self.win.store.lock:
             j.settings["custom_views"] = views
-            if j.state in ("fertig", "fehler", "abgebrochen"):
+            if j.state in ("fertig", "fehler", "abgebrochen", "übersprungen"):
                 j.state = "wartend"            # vorhandene Bilder werden übersprungen, nur die neue Ansicht kommt dazu
                 j.message = "eigene Ansicht hinzugefügt"
             self.win.store.save()
