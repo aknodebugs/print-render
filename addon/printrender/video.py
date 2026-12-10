@@ -77,8 +77,13 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     sc = bpy.context.scene
     parts = arr.prepare(objs)
     if not arr.apply(layout, parts, log=log):
-        log(f"Anordnung '{layout}' passt nicht zu diesem Teil – kein Video")
-        return None
+        # Baugruppe: zusammengebaut (liegt stabil); sonst sicher hingelegt
+        alt = next((L for L in ("assembled", "stable") if L != layout and arr.apply(L, parts, log=log)), None)
+        if alt is None:
+            log(f"Anordnung '{layout}' passt nicht zu diesem Teil – kein Video")
+            return None
+        log(f"Video: Anordnung '{layout}' passt nicht, nehme '{alt}'")
+        layout = alt
     lo, hi = bb.world_bbox(objs)
     target = (lo + hi) / 2
     res = video_resolution(fmt, quality)

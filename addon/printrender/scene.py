@@ -340,6 +340,10 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
     written = []
     distances = [d for d in (distances or ["normal"]) if d in DISTANCES] or ["normal"]
     levels = lambda view: distances if view.kind == "full" else ["normal"]  # noqa: E731
+    if ("stable" in layouts and "upright" in layouts and not any(p.asm is not None for p in parts)
+            and arr.print_pose_stable(parts)):
+        log("Anordnung 'sicher hingelegt' = wie gedruckt (Drucklage ist schon stabil) – entfällt")
+        layouts = [L for L in layouts if L != "stable"]
     n_plan = sum(len(formats) * len(levels(view)) for layout in layouts for view in views
                  if not (view.kind in ("detail", "seam") and layout != "upright")
                  and not (view.kind == "seam" and seam_mm is None))

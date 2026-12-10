@@ -108,7 +108,7 @@ DEFAULT_CONFIG = {
     "render": {
         "mood": "gaming", "filament": "ASA-CF/Schwarz", "bed": "auto", "layouts": "all",
         "views": "three_quarter,three_quarter_back,front,left,top,detail", "format": "16:9,9:16",
-        "quality": "final", "video": True,
+        "quality": "final", "video": True, "video_layout": "stable",
         "distances": "nah,normal,weit", "distance_var": 15,
         "printer": "X1C", "nozzle": 0.4, "layer_height": 0.2, "process": "", "walls": None, "infill": None,
         "extra": "",
@@ -491,7 +491,7 @@ def render_command(cfg: dict, job: Job, source: str | None = None) -> list[str]:
            "--format", s["format"], "--quality", s["quality"], "--bed", s["bed"],
            "--printer", s["printer"], "--nozzle", str(s["nozzle"])]
     if s.get("video"):
-        cmd += ["--video", "turntable", "--with-images"]
+        cmd += ["--video", "turntable", "--with-images", "--video-layout", s.get("video_layout") or "stable"]
     if s.get("filament"):
         cmd += ["--filament", s["filament"]]
     if s.get("layer_height"):

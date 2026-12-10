@@ -117,7 +117,8 @@ def _args():
                     help="Turntable-Video (MP4) statt Standbildern; Formate über --format (z. B. 16:9,9:16)")
     ap.add_argument("--with-images", action="store_true",
                     help="mit --video: danach auch die Standbilder rendern (Studio: ein Auftrag = Bilder + Kamerafahrt)")
-    ap.add_argument("--video-layout", default="upright", help="Anordnung im Video (Standard: upright)")
+    ap.add_argument("--video-layout", default="stable",
+                    help="Anordnung im Video (Standard: stable = sicher hingelegt, nichts balanciert)")
     ap.add_argument("--seconds", type=float, default=8.0, help="Videolänge in Sekunden (eine Umdrehung)")
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--push-in", type=float, default=0.12, help="Heranfahren zur Clipmitte (0 = aus)")

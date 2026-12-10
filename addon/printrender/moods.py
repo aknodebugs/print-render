@@ -49,6 +49,7 @@ VIEWS: dict[str, View] = {v.key: v for v in (
 # Anordnungen der Teile auf dem Tisch (Physik, siehe arrange.py)
 LAYOUT_LABELS = {
     "upright": "wie gedruckt",
+    "stable": "sicher hingelegt (wie man es ablegen würde)",
     "lean": "Nebenteil schräg angelehnt",
     "stacked": "Nebenteil liegt oben auf",
     "beside": "Nebenteil umgedreht daneben",

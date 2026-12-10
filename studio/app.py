@@ -26,7 +26,7 @@ from studio import core, system, theme, update  # noqa: E402
 from studio.dashboard import Dashboard  # noqa: E402
 
 PRESETS = core.ROOT / "presets"
-LAYOUTS = {"upright": "wie gedruckt", "lean": "angelehnt", "stacked": "aufgelegt", "beside": "daneben",
+LAYOUTS = {"upright": "wie gedruckt", "stable": "sicher hingelegt", "lean": "angelehnt", "stacked": "aufgelegt", "beside": "daneben",
            "lying": "liegend", "flipped": "kopfüber", "assembled": "Baugruppe zusammengebaut",
            "exploded": "Baugruppe auseinandergebaut"}
 VIEWS = {"three_quarter": "3/4 vorne", "three_quarter_back": "3/4 hinten", "front": "vorne", "back": "hinten",
@@ -145,6 +145,13 @@ class RenderSettings(QWidget):
         f.addRow("Qualität", self.quality)
         self.video = QCheckBox("Kamerafahrt (Video) zusätzlich zu den Bildern")
         f.addRow("", self.video)
+        self.video_layout = QComboBox()
+        for k, label in (("stable", "sicher hingelegt (realistisch, nichts balanciert)"),
+                         ("upright", "wie gedruckt (auch wenn es so nicht stehen bliebe)"),
+                         ("lying", "auf der Seite liegend"), ("flipped", "kopfüber")):
+            self.video_layout.addItem(label, k)
+        self.video_layout.setToolTip("Baugruppen werden im Video immer zusammengebaut gezeigt.")
+        f.addRow("Lage im Video", self.video_layout)
         f.addRow(QLabel("<b>Slicen</b> (STEP/STL werden vorher mit Bambu Studio geslict, Teile automatisch hingelegt)"))
         f.addRow("Drucker", self.printer)
         f.addRow("Düse", self.nozzle)
@@ -165,6 +172,7 @@ class RenderSettings(QWidget):
         self.dist_var.setValue(int(s.get("distance_var", 15)))
         self.quality.setCurrentIndex(max(0, self.quality.findData(s["quality"])))
         self.video.setChecked(bool(s.get("video")))
+        self.video_layout.setCurrentIndex(max(0, self.video_layout.findData(s.get("video_layout") or "stable")))
         self.printer.setCurrentText(s["printer"])
         self.nozzle.setCurrentText(str(s["nozzle"]))
         self.layer.setValue(float(s.get("layer_height") or 0.2))
@@ -178,6 +186,7 @@ class RenderSettings(QWidget):
                 "bed": self.bed.currentData(), "layouts": self.layouts.get() or "all",
                 "views": self.views.get() or "three_quarter", "format": self.formats.get() or "16:9",
                 "quality": self.quality.currentData(), "video": self.video.isChecked(),
+                "video_layout": self.video_layout.currentData(),
                 "distances": self.distances.get() or "normal", "distance_var": self.dist_var.value(),
                 "printer": self.printer.currentText(), "nozzle": float(self.nozzle.currentText()),
                 "layer_height": round(self.layer.value(), 2), "process": self.process.currentText(),

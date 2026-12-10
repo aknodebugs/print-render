@@ -22,7 +22,7 @@ from .rest import stable_rest
 SIM_SCALE = 10.0
 SIM_FRAMES = 160
 DEBUG = False
-LAYOUTS = ("upright", "lean", "stacked", "beside", "lying", "flipped", "assembled", "exploded")
+LAYOUTS = ("upright", "stable", "lean", "stacked", "beside", "lying", "flipped", "assembled", "exploded")
 ASSEMBLY_LAYOUTS = ("assembled", "exploded")
 
 
@@ -298,7 +298,7 @@ def _hull_normals(pts: np.ndarray) -> np.ndarray:
     return np.array(out)
 
 
-def _centre_of_mass(parts: list[Part]) -> np.ndarray | None:
+def _centre_of_mass(parts: list[Part], key: str = "asm") -> np.ndarray | None:
     """Schwerpunkt der Baugruppe in Einbaulage, flächengewichtet über alle Flächen (gedruckte
     Teile sind dünnwandig: Masse ~ Oberfläche). Das Mittel der Hüllpunkte wäre falsch – die
     Hülle hat dort viele Punkte, wo Rundungen sind (Rohre), nicht wo die Masse ist."""
@@ -312,12 +312,25 @@ def _centre_of_mass(parts: list[Part]) -> np.ndarray | None:
         me.polygons.foreach_get("area", area)
         me.polygons.foreach_get("center", cen)
         cen = cen.reshape(-1, 3)
-        m = np.array(p.asm)
+        m = np.array(getattr(p, key))
         w = cen @ m[:3, :3].T + m[:3, 3]
         sc = abs(np.linalg.det(m[:3, :3])) ** (2 / 3)
         acc += (w * area[:, None]).sum(axis=0) * sc
         tot += area.sum() * sc
     return acc / tot if tot > 0 else None
+
+
+def stable_rot(p: Part) -> Matrix:
+    """Drehung (um den Hüllschwerpunkt, ausgehend von der Drucklage), mit der das Teil sicher auf
+    dem Tisch liegt – so, wie man es hinlegen würde. Ist die Drucklage schon stabil: keine Drehung."""
+    pts = p.hull + np.array(p.centre)
+    R = stable_rest(pts, _hull_normals(pts), com=_centre_of_mass([p], key="base"))
+    return Matrix(R.tolist())
+
+
+def print_pose_stable(parts: list[Part]) -> bool:
+    """True, wenn alle gedruckten Teile schon in der Drucklage sicher stehen."""
+    return all(stable_rot(p)[2][2] > 0.999 for p in parts if not p.hardware)
 
 
 def _assembled(parts: list[Part]):
@@ -357,14 +370,31 @@ def apply(layout: str, parts: list[Part], log=print) -> bool:
     if layout == "exploded":
         if len(printed) < 2:
             return False
-        # jedes Teil liegt so, wie es gedruckt wurde (stabile Auflagefläche), leicht verdreht
+        # jedes Teil liegt sicher (wie hingelegt, nicht unbedingt wie gedruckt), leicht verdreht
         rng = np.random.default_rng(5)
-        rots = [Euler((0, 0, rng.uniform(-0.35, 0.35))).to_matrix() for _ in printed]
+        rots = [Euler((0, 0, rng.uniform(-0.35, 0.35))).to_matrix() @ stable_rot(p) for p in printed]
         poses = _grid(printed, rots)
         final = simulate(printed, poses)
         for p, start, pose in zip(printed, poses, final):
             if pose.loc.z < -0.002 or not all(math.isfinite(v) for v in pose.loc):
                 pose = start
+            p.ob.matrix_world = (Matrix.Translation(pose.loc) @ pose.rot.to_4x4()
+                                 @ Matrix.Translation(-p.centre) @ p.base)
+        bpy.context.view_layer.update()
+        return True
+    if layout == "stable":
+        # wie man das Teil hinlegen würde: kein Balancieren auf Kanten (wichtig fürs Video)
+        rots = [stable_rot(p) for p in printed]
+        tilt = math.degrees(math.acos(max(-1.0, min(1.0, rots[0][2][2]))))
+        log(f"  stabil hingelegt: {'wie gedruckt' if tilt < 2 else f'{tilt:.0f}° aus der Drucklage gekippt'}")
+        if len(printed) == 1:
+            final = [_on_floor(printed[0], rots[0], (0.0, 0.0), lift=0.0003)]
+        else:
+            poses = _row(printed, rots)
+            final = simulate(printed, poses)
+            final = [s if (f.loc.z < -0.002 or not all(math.isfinite(v) for v in f.loc)) else f
+                     for s, f in zip(poses, final)]
+        for p, pose in zip(printed, final):
             p.ob.matrix_world = (Matrix.Translation(pose.loc) @ pose.rot.to_4x4()
                                  @ Matrix.Translation(-p.centre) @ p.base)
         bpy.context.view_layer.update()
