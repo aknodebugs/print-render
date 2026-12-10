@@ -74,6 +74,81 @@ def _lin3(c):
     return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
 
 
+LAMINATES = {   # beschichtete Spanplatte (Melamin), sRGB – wie die weissen IKEA-Tischplatten
+    "ikea_white": (0.86, 0.86, 0.845),
+    "ikea_black": (0.06, 0.06, 0.065),
+}
+
+
+def laminate_material(kind: str):
+    """Melamin-beschichtete Platte: gleichmässige Farbe, feine Orangenhaut-Prägung (~0,15 mm),
+    seidenmatter Glanz mit leichten Wischspuren und ein paar Staubkörnern. Alles prozedural und
+    in echter Grösse – bleibt auch bei Nahaufnahmen scharf."""
+    base = _lin3(LAMINATES.get(kind, LAMINATES["ikea_white"]))
+    m = bpy.data.materials.new(f"desk_{kind}")
+    m.use_nodes = True
+    nt = m.node_tree
+    N, L = nt.nodes, nt.links.new
+    b = N["Principled BSDF"]
+    tc = N.new("ShaderNodeTexCoord")
+    # Orangenhaut: feines Korn als Relief
+    peel = N.new("ShaderNodeTexNoise")
+    peel.inputs["Scale"].default_value = 6500.0          # ~0,15 mm
+    peel.inputs["Detail"].default_value = 3.0
+    peel.inputs["Roughness"].default_value = 0.5
+    L(tc.outputs["Object"], peel.inputs["Vector"])
+    bump = N.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 1.0
+    bump.inputs["Distance"].default_value = 0.00012
+    L(peel.outputs["Fac"], bump.inputs["Height"])
+    L(bump.outputs["Normal"], b.inputs["Normal"])
+    # Wischspuren / Fingerfett: grossflächig leicht glänzender oder matter
+    smear = N.new("ShaderNodeTexNoise")
+    smear.inputs["Scale"].default_value = 18.0
+    smear.inputs["Detail"].default_value = 6.0
+    smear.inputs["Roughness"].default_value = 0.7
+    L(tc.outputs["Object"], smear.inputs["Vector"])
+    rr = N.new("ShaderNodeMapRange")
+    rr.inputs["From Min"].default_value = 0.35
+    rr.inputs["From Max"].default_value = 0.65
+    rr.inputs["To Min"].default_value = 0.24
+    rr.inputs["To Max"].default_value = 0.40
+    L(smear.outputs["Fac"], rr.inputs["Value"])
+    # Staub: wenige winzige graue Körnchen, matt
+    dv = N.new("ShaderNodeTexVoronoi")
+    dv.inputs["Scale"].default_value = 260.0
+    L(tc.outputs["Object"], dv.inputs["Vector"])
+    dd = N.new("ShaderNodeMapRange")
+    dd.inputs["From Min"].default_value = 0.03
+    dd.inputs["From Max"].default_value = 0.0
+    L(dv.outputs["Distance"], dd.inputs["Value"])
+    dg = N.new("ShaderNodeMapRange")
+    dg.inputs["From Min"].default_value = 0.55
+    dg.inputs["From Max"].default_value = 0.6
+    L(dv.outputs["Color"], dg.inputs["Value"])
+    df = N.new("ShaderNodeMath")
+    df.operation = "MULTIPLY"
+    L(dd.outputs["Result"], df.inputs[0])
+    L(dg.outputs["Result"], df.inputs[1])
+    dust_col = (0.45, 0.44, 0.42, 1) if sum(base) > 1.0 else (0.35, 0.34, 0.33, 1)
+    cm = N.new("ShaderNodeMix")
+    cm.data_type = "RGBA"
+    cm.inputs[6].default_value = (*base, 1)
+    cm.inputs[7].default_value = dust_col
+    L(df.outputs[0], cm.inputs[0])
+    L(cm.outputs[2], b.inputs["Base Color"])
+    rd = N.new("ShaderNodeMix")
+    rd.data_type = "FLOAT"
+    rd.inputs[3].default_value = 0.9
+    L(df.outputs[0], rd.inputs[0])
+    L(rr.outputs["Result"], rd.inputs[2])
+    L(rd.outputs[0], b.inputs["Roughness"])
+    if "Coat Weight" in b.inputs:                      # Melaminharz: dünne, leicht glänzende Deckschicht
+        b.inputs["Coat Weight"].default_value = 0.3
+        b.inputs["Coat Roughness"].default_value = 0.14
+    return m
+
+
 def wood_material(kind: str):
     """Holzplatte mit Maserung (Wellentextur + Rauschen), leicht lackiert."""
     light, dark = (_lin3(c) for c in WOODS.get(kind, WOODS["oak"]))
@@ -414,7 +489,9 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
     if scan:
         desk = assets.scan_material(scan[0], f"desk_{kind}", tint=scan[1], roughness_scale=scan[2],
                                     rotate_deg=scan[3], antitile=cfg.get("antitile", True),
-                                    grime=cfg.get("grime", 0.0))
+                                    grime=cfg.get("grime", 0.0), dust=cfg.get("dust", 1.0))
+    if desk is None and kind in LAMINATES:
+        desk = laminate_material(kind)
     desk = desk or wood_material(kind)
     me = bpy.data.meshes.new("desk")
     s = 3.0

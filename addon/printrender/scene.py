@@ -267,7 +267,7 @@ def set_dof(cam, lo: Vector, hi: Vector, mood: dict, res_x: int, enabled=True, e
         need = max(need, f * f * abs(d - s) / (coc * d * max(s - f, 1e-6)))
     cam.data.dof.focus_distance = s
     base = dof.get("fstop", 5.6) * (2.0 ** (extra_stops / 2.0))      # Blendenstufen -> f-Zahl
-    cam.data.dof.aperture_fstop = float(min(22.0, max(base, need)))
+    cam.data.dof.aperture_fstop = float(min(32.0, max(base, need)))
 
 
 # --------------------------------------------------------------------------- Variation
