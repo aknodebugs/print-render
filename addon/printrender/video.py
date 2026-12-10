@@ -25,6 +25,22 @@ VIDEO_QUALITY = {
 }
 
 
+def _fast_preview(sc) -> None:
+    """Video-Vorschau: nur Bewegung und Ausschnitt beurteilen – wenige Lichtsprünge,
+    schnelles GPU-Entrauschen, keine Kaustik. Spart pro Frame den festen Aufwand."""
+    c = sc.cycles
+    c.adaptive_min_samples = 0
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces = 4, 2, 2
+    c.transmission_bounces, c.transparent_max_bounces, c.volume_bounces = 2, 4, 0
+    c.caustics_reflective = c.caustics_refractive = False
+    c.denoiser = "OPTIX"
+    c.denoising_input_passes = "RGB_ALBEDO"
+    c.denoising_prefilter = "FAST"
+    if hasattr(c, "denoising_quality"):
+        c.denoising_quality = "FAST"
+    sc.render.ffmpeg.ffmpeg_preset = "REALTIME"
+
+
 def video_resolution(fmt: str, quality: str) -> tuple[int, int]:
     from .moods import FORMATS
     w, h = FORMATS[fmt]
@@ -157,6 +173,8 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
             kp.handle_left_type = kp.handle_right_type = "AUTO_CLAMPED"
 
     bb.configure_cycles(samples or VIDEO_QUALITY[quality]["samples"], VIDEO_QUALITY[quality]["noise"])
+    if quality == "preview":
+        _fast_preview(sc)
     sc.render.resolution_x, sc.render.resolution_y = res
     sc.render.resolution_percentage = 100
     sc.camera = cam
@@ -165,7 +183,19 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     part = out_file.with_name(out_file.stem + ".teil.mp4")
     if part.exists():
         part.unlink()
-    _set_video_output(sc, part, fps)
+    frames_dir = os.environ.get("PRINTRENDER_VIDEO_FRAMES")
+    if frames_dir:
+        # Vorschau fürs Studio: Einzelbilder statt MP4 – das Studio spielt sie schon während des Renderns ab
+        im = sc.render.image_settings
+        if hasattr(im, "media_type"):
+            im.media_type = "IMAGE"
+        im.file_format = "JPEG"
+        im.quality = 88
+        sc.render.fps = fps
+        Path(frames_dir).mkdir(parents=True, exist_ok=True)
+        sc.render.filepath = str(Path(frames_dir) / "f_")
+    else:
+        _set_video_output(sc, part, fps)
     t = time.perf_counter()
     from .progress import step
     step(f"Video rendern: {out_file.name} ({n} Frames)")
@@ -188,7 +218,8 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
                 bpy.app.handlers.frame_change_pre.remove(_frame)
     else:
         bpy.ops.render.render(animation=True)
-    os.replace(part, out_file)
+    if not frames_dir:
+        os.replace(part, out_file)
     log(f"Video {out_file.name} fertig ({time.perf_counter() - t:.0f} s)")
 
     # aufräumen

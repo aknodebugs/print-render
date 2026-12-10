@@ -6,7 +6,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy,
                                QVBoxLayout, QWidget)
@@ -248,6 +248,10 @@ class Dashboard(QWidget):
         self.hero_img.clicked = self.open_big
         self.hero_img.setCursor(Qt.PointingHandCursor)
         self.hero_img.setToolTip("Klicken: groß anzeigen (während des Renderns live)")
+        # Video-Vorschau: Einzelbilder aus Blender als Schleife abspielen (auch schon während des Renderns)
+        self._vp_i = -1
+        self._vp_timer = QTimer(self)
+        self._vp_timer.timeout.connect(self._vp_step)
         row.addWidget(lw, 5)
         pad = QVBoxLayout()
         pad.setContentsMargins(0, 12, 12, 12)
@@ -412,7 +416,30 @@ class Dashboard(QWidget):
         """Es gibt schon ein Live-Bild des laufenden Renders (sonst bleibt das letzte fertige Bild stehen)."""
         return core.live_image(core.LIVE_FILE, info) is not None
 
+    def _vp_frames(self) -> list:
+        v = getattr(self.win, "vprev", None)
+        if not v:
+            return []
+        fr = sorted(Path(v["dir"]).glob("f_*.jpg"))
+        return fr if v.get("done") else fr[:-1]          # letztes Bild schreibt Blender evtl. gerade
+
+    def _vp_step(self):
+        fr = self._vp_frames()
+        if not fr:
+            if not getattr(self.win, "vprev", None):
+                self._vp_timer.stop()
+            return
+        self._vp_i = (self._vp_i + 1) % len(fr)
+        self.hero_img.load(str(fr[self._vp_i]), force=True)
+
     def open_big(self):
+        v = getattr(self.win, "vprev", None)
+        if v and v.get("done"):
+            mp4 = Path(v["dir"]).parent / "vorschau.mp4"
+            if mp4.exists():
+                import os
+                os.startfile(str(mp4))
+                return
         if self.big is None:
             from PySide6.QtWidgets import QDialog
             self.big = QDialog(self.win)
@@ -509,6 +536,23 @@ class Dashboard(QWidget):
         imgs = self._recent_images()
         live = self._live(job)
         fresh = bool(live) and self._live_fresh(live)
+        v = getattr(w, "vprev", None)
+        if v and v.get("done") and (fresh or time.time() - v.get("t_done", 0) > 900):
+            w.vprev = v = None                    # nach 15 min oder sobald ein Render live ist: wieder normal
+        if v:
+            if not self._vp_timer.isActive():
+                self._vp_i = -1
+                self._vp_timer.start(int(1000 / v.get("fps", 15)))
+            self.why.setText(f"VIDEO-VORSCHAU  ·  {v.get('name', '')}  ·  {v.get('label', '')}")
+            self.hero_img.setToolTip("Video-Vorschau läuft in Schleife – klicken: als MP4 öffnen"
+                                     if v.get("done") else "Video-Vorschau wird gerendert")
+            for t, path in zip(self.thumbs, imgs[1:] + [None] * 3):
+                t.load(path)
+            return
+        if self._vp_timer.isActive():
+            self._vp_timer.stop()
+            self.hero_img.setToolTip("Klicken: groß anzeigen (während des Renderns live)")
+            self.hero_img.load(None)
         if live:
             if fresh:
                 self.hero_img.load(str(core.live_image(core.LIVE_FILE, live)), force=True)

@@ -370,7 +370,7 @@ class JobEditor(QFrame):
         self.note.setText(txt)
 
     # ------------------------------------------------------------------ Video-Vorschau
-    VPREV_FPS, VPREV_SAMPLES = 15, 16
+    VPREV_FPS, VPREV_SAMPLES = 15, 8
 
     def _video_preview(self):
         if self.vproc and self.vproc.state() != QProcess.NotRunning:
@@ -396,12 +396,19 @@ class JobEditor(QFrame):
         self.vproc.setArguments(cmd[1:])
         self.vproc.setWorkingDirectory(str(core.ROOT))
         self.vproc.setProcessChannelMode(QProcess.MergedChannels)
+        from PySide6.QtCore import QProcessEnvironment
+        env = QProcessEnvironment.systemEnvironment()
+        env.insert("PRINTRENDER_VIDEO_FRAMES", str(d / "frames"))   # Einzelbilder: Übersicht spielt sie sofort ab
+        self.vproc.setProcessEnvironment(env)
+        self.win.vprev = {"dir": str(d / "frames"), "fps": self.VPREV_FPS, "name": j.name,
+                          "label": "Szene wird vorbereitet …", "done": False}
         self.vproc.readyReadStandardOutput.connect(self._vread)
         self.vproc.finished.connect(lambda code, _s, d=d: self._vdone(d, code))
         self.b_vprev.setText("Video-Vorschau abbrechen")
-        self.vprev_lbl.setText("Szene wird vorbereitet …")
+        self.vprev_lbl.setText("Szene wird vorbereitet … – läuft auf der Übersicht")
         core.log(f"Video-Vorschau: {j.name}")
         self.vproc.start()
+        self.win._goto(0)
 
     def _vread(self):
         import re
@@ -415,24 +422,48 @@ class JobEditor(QFrame):
                 self._vframes = max(self._vframes, int(m.group(1)))
             elif line.startswith("Schritt:") and not self._vtotal:
                 self.vprev_lbl.setText(line[8:].partition("|")[0].strip())
+                if getattr(self.win, "vprev", None):
+                    self.win.vprev["label"] = self.vprev_lbl.text()
         if self._vtotal and self._vframes:
             self.vprev_lbl.setText(f"Bild {self._vframes} von {self._vtotal} "
                                    f"({100 * self._vframes / self._vtotal:.0f} %)")
+            if getattr(self.win, "vprev", None):
+                self.win.vprev["label"] = self.vprev_lbl.text()
 
     def _vdone(self, d, code):
         self.b_vprev.setText("Video-Vorschau (schnell)")
         self.b_vprev.setEnabled(self.job is not None)
-        vids = sorted(d.glob("kamerafahrt_*.mp4"), key=lambda f: f.stat().st_mtime)
-        vids = [v for v in vids if not v.name.endswith(".teil.mp4")]
-        if code == 0 and vids:
-            self.vprev_lbl.setText("Fertig – das Video öffnet sich. Gleiche Geschwindigkeit wie das fertige, "
-                                   "nur kleiner und ruckeliger.")
-            import os
-            os.startfile(str(vids[-1]))
+        import time
+        frames = sorted((d / "frames").glob("f_*.jpg"))
+        v = getattr(self.win, "vprev", None)
+        if code == 0 and frames:
+            self.vprev_lbl.setText("Fertig – läuft auf der Übersicht in Schleife (gleiche Geschwindigkeit wie das "
+                                   "fertige Video, nur kleiner). Klick aufs Bild dort: als MP4 öffnen.")
+            if v:
+                v.update(done=True, t_done=time.time(), label="fertig – läuft in Schleife, Klick: als MP4 öffnen")
+            self._encode_mp4(d)
         else:
             self.vprev_lbl.setText("Abgebrochen." if code != 0 and self._vframes else
                                    "Video-Vorschau fehlgeschlagen (Details im Protokoll).")
+            self.win.vprev = None
         self.vproc = None
+
+    def _encode_mp4(self, d: Path):
+        """Einzelbilder im Hintergrund zu vorschau.mp4 zusammenfügen (zum Öffnen/Weitergeben)."""
+        import subprocess
+        import threading
+
+        def run():
+            try:
+                import imageio_ffmpeg
+                ff = imageio_ffmpeg.get_ffmpeg_exe()
+            except Exception:
+                return
+            subprocess.run([ff, "-y", "-loglevel", "error", "-framerate", str(self.VPREV_FPS),
+                            "-i", str(d / "frames" / "f_%04d.jpg"), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                            "-crf", "20", str(d / "vorschau.mp4")],
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        threading.Thread(target=run, daemon=True).start()
 
     # ------------------------------------------------------------------ Übersicht: rendern
     def _submit(self, now: bool):
