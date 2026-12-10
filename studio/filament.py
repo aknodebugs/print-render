@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
-from PySide6.QtWidgets import (QColorDialog, QComboBox, QCompleter, QHBoxLayout, QPushButton, QWidget)
+from PySide6.QtWidgets import (QColorDialog, QComboBox, QHBoxLayout, QPushButton, QWidget)
 
 FROM_FILE = "aus der Datei (3MF)"
 CUSTOM = "Eigene Farbe …"
@@ -69,10 +69,7 @@ class FilamentPicker(QWidget):
         self.line.setMinimumWidth(220)
         self.colour = QComboBox()
         self.colour.setMinimumWidth(230)
-        self.colour.setEditable(True)               # tippen filtert die Farben
-        self.colour.setInsertPolicy(QComboBox.NoInsert)
-        self.colour.completer().setFilterMode(Qt.MatchContains)
-        self.colour.completer().setCompletionMode(QCompleter.PopupCompletion)
+        self.colour.setMaxVisibleItems(20)          # Klick öffnet die Liste; Tippen springt zur Farbe
         self.custom = QPushButton("Eigene Farbe …")
         lay.addWidget(self.line, 3)
         lay.addWidget(self.colour, 3)

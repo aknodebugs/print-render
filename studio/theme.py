@@ -1,5 +1,6 @@
 """Aussehen von print-render Studio: Farben, Stylesheet, Logo."""
 from __future__ import annotations
+_HERE = __import__("pathlib").Path(__file__).resolve().parent.as_posix()
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPixmap)
@@ -113,7 +114,9 @@ def apply(app: QApplication):
         background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 9px; padding: 6px 8px;
         selection-background-color: {ACCENT}; }}
     QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus, QTimeEdit:focus {{ border-color: {ACCENT}; }}
-    QComboBox::drop-down {{ border: 0; width: 22px; }}
+    QComboBox::drop-down {{ border: 0; width: 26px; }}
+    QComboBox::down-arrow {{ image: url({_HERE}/arrow_down.png); width: 10px; height: 6px; margin-right: 10px; }}
+    QComboBox::down-arrow:disabled {{ image: url({_HERE}/arrow_down_off.png); }}
     QComboBox QAbstractItemView {{ background: {CARD}; border: 1px solid {BORDER}; selection-background-color: {ACCENT}; }}
     QCheckBox, QRadioButton {{ spacing: 8px; }}
     QCheckBox::indicator, QRadioButton::indicator {{ width: 18px; height: 18px; }}
