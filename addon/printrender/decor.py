@@ -489,7 +489,10 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
     if scan:
         desk = assets.scan_material(scan[0], f"desk_{kind}", tint=scan[1], roughness_scale=scan[2],
                                     rotate_deg=scan[3], antitile=cfg.get("antitile", True),
-                                    grime=cfg.get("grime", 0.0), dust=cfg.get("dust", 1.0))
+                                    grime=cfg.get("grime", 0.0), dust=cfg.get("dust", 1.0),
+                                    micro=cfg.get("micro", 1.0), coat=cfg.get("coat", 0.0),
+                                    coat_roughness=cfg.get("coat_roughness", 0.18),
+                                    rough_range=tuple(cfg.get("rough_range", (0.6, 0.85))))
     if desk is None and kind in LAMINATES:
         desk = laminate_material(kind)
     desk = desk or wood_material(kind)
