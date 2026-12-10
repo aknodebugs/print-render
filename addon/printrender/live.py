@@ -108,6 +108,10 @@ class Live:
     def __enter__(self):
         import bpy
         self.tempdir = bpy.app.tempdir
+        try:                                    # Bild des vorigen Renders nicht als "live" stehen lassen
+            os.remove(self.target)
+        except OSError:
+            pass
         self._write(None, 0, 0, "startet")
         self.th.start()
         return self

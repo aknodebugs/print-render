@@ -386,9 +386,18 @@ class Dashboard(QWidget):
             info = json.loads(core.LIVE_FILE.with_name(core.LIVE_FILE.name + ".json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-        if time.time() - info.get("time", 0) > 90 or not core.LIVE_FILE.exists():
+        if time.time() - info.get("time", 0) > 90:
             return None
         return info
+
+    @staticmethod
+    def _live_fresh(info) -> bool:
+        """Live-Bild gehört zum aktuellen Render (nicht ein stehengebliebenes vom vorigen)."""
+        try:
+            m = core.LIVE_FILE.stat().st_mtime
+        except OSError:
+            return False
+        return m >= info.get("time", 0) - info.get("elapsed", 0.0) - 2.0
 
     def open_big(self):
         if self.big is None:
@@ -400,7 +409,8 @@ class Dashboard(QWidget):
             self.big.img = ImageCard(400)
             self.big.img.fit = True
             lay.addWidget(self.big.img)
-        self.big.img.load(str(core.LIVE_FILE) if self._live(self.win.runner.job) else self.hero_img.path, force=True)
+        lv = self._live(self.win.runner.job)
+        self.big.img.load(str(core.LIVE_FILE) if lv and self._live_fresh(lv) else self.hero_img.path, force=True)
         self.big.setWindowTitle("Vorschau")
         self.big.show()
         self.big.raise_()
@@ -483,15 +493,17 @@ class Dashboard(QWidget):
         self.spark.push(gpu, g.cpu_others, lim)
         imgs = self._recent_images()
         live = self._live(job)
+        fresh = bool(live) and self._live_fresh(live)
         if live:
-            self.hero_img.load(str(core.LIVE_FILE), force=True)
+            if fresh:
+                self.hero_img.load(str(core.LIVE_FILE), force=True)
             fr = f"  ·  Frame {live.get('frame', 0)}/{live['frames']}" if live.get("frames") else ""
             self.why.setText(f"LIVE  ·  {live.get('name', '')}{fr}")
-            if self.big and self.big.isVisible():
+            if self.big and self.big.isVisible() and fresh:
                 self.big.img.load(str(core.LIVE_FILE), force=True)
                 self.big.setWindowTitle(f"Live – {live.get('name', '')} – {live.get('percent', 0)} %")
         if imgs:
-            if not live:
+            if not fresh:
                 self.hero_img.load(imgs[0])
             for t, path in zip(self.thumbs, imgs[1:] + [None] * 3):
                 t.load(path)
