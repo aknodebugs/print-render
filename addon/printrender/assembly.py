@@ -235,6 +235,7 @@ def write_stl(path: Path, tri: np.ndarray):
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
     rec = np.zeros(len(t), dtype=np.dtype([("n", "<3f4"), ("v", "<9f4"), ("a", "<u2")]))
     rec["n"], rec["v"] = n, t.reshape(-1, 9)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"print-render".ljust(80, b" ") + struct.pack("<I", len(t)) + rec.tobytes())
 
 

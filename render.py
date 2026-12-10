@@ -173,7 +173,7 @@ def _build_assembly(a):
         first_res = first_res or res
         proot, stats = bb.build_print(res.paths, plate.filaments, e["name"], k=a.profile_points, center=False,
                                       preset_override=a.material, colour_override=a.colour,
-                                      filament_override=a.filament)
+                                      filament_override=a.filament, support=res.support)
         m = Matrix(e["plate_to_assembly"])
         m.translation = m.translation * 0.001
         for ob in [o for o in bpy.data.objects if o.parent == proot]:
@@ -226,7 +226,7 @@ def run_blender(a) -> int:
     step("Druckbahnen als 3D-Modell aufbauen")
     root, stats = bb.build_print(res.paths, plate.filaments, info.name, k=a.profile_points,
                                  preset_override=a.material, colour_override=a.colour,
-                                 filament_override=a.filament)
+                                 filament_override=a.filament, support=res.support)
     t_build = time.perf_counter() - t1
     print(f"Geometrie: {stats['objects']} Objekt(e), {stats['verts']:,} Vertices, "
           f"{stats['faces']:,} Faces  (G-Code {t_parse:.1f} s, Mesh {t_build:.1f} s)")

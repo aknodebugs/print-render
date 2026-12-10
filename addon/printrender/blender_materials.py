@@ -268,6 +268,11 @@ def build_material(preset: dict, rgba: tuple, name: str,
     # Fingerabdruck-Flecken. Ohne das wirkt ein Teil wie frisch aus dem Rechner.
     dust = {"specks": 0.05, "speck_mm": 0.22, "blotch": 0.26, "blotch_mm": 16.0}
     dust.update(preset.get("dust") or {})
+    # Flecken nur auf dunklen Teilen: dort liest man sie als Staub/Fingerabdruck; auf hellem oder
+    # farbigem Filament wirken grossflächig hellere Stellen wie Wolken.
+    lum = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2]       # linear
+    dark = max(0.0, min(1.0, (0.10 - lum) / 0.08))
+    dust["blotch"] *= dark
     if dust["specks"] > 0 or dust["blotch"] > 0:
         bl = B.node("ShaderNodeTexNoise")
         bl.inputs["Scale"].default_value = 1.0 / (dust["blotch_mm"] * MM)
@@ -280,7 +285,7 @@ def build_material(preset: dict, rgba: tuple, name: str,
         blot.inputs["From Max"].default_value = 0.72
         blot = blot.outputs["Result"]
         colour = B.mix_colour(1.0, colour, B.math("ADD", 1.0, B.math("MULTIPLY", blot, dust["blotch"])), blend="MULTIPLY")
-        rough_out = B.math("ADD", rough_out, B.math("MULTIPLY", blot, 0.12))
+        rough_out = B.math("ADD", rough_out, B.math("MULTIPLY", blot, 0.12 * dark))
         if dust["specks"] > 0:
             # runde Stäubchen: Voronoi-Zellen zufällig auswählen, dann nur einen kleinen Kreis um den Zellpunkt
             sv = B.node("ShaderNodeTexVoronoi", feature="F1")
@@ -314,6 +319,31 @@ def build_material(preset: dict, rgba: tuple, name: str,
     plate_f = plate_f.outputs["Result"]
     rough_out = B.mix_float(plate_f, rough_out, pf_cfg["roughness"])
     spec_out = B.mix_float(plate_f, spec_out, pf_cfg["specular"])
+    # --- Spuren von entferntem Support (Attribut pr_support): matt, leicht weisslich ausgerissen,
+    # dunkle Krümel in den Vertiefungen
+    sup_att = B.node("ShaderNodeAttribute", attribute_name="pr_support").outputs["Fac"]
+    sup_f = B.node("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+    # Rand organisch aufbrechen: Kontakt + Rauschen gegen Schwelle (ausgerissene Kanten statt Kacheln)
+    sup_e = B.node("ShaderNodeTexNoise")
+    sup_e.inputs["Scale"].default_value = 1.0 / (0.9 * MM)
+    sup_e.inputs["Detail"].default_value = 5.0
+    B.link(coord, sup_e.inputs["Vector"])
+    B.link(B.math("ADD", B.math("MULTIPLY", sup_att, 0.8),
+                  B.math("MULTIPLY", B.math("SUBTRACT", sup_e.outputs["Factor"], 0.5), 1.3)),
+           sup_f.inputs["Value"])
+    sup_f.inputs["From Min"].default_value = 0.25
+    sup_f.inputs["From Max"].default_value = 0.6
+    sup_f = B.math("MULTIPLY", sup_f.outputs["Result"], B.math("GREATER_THAN", sup_att, 0.02))
+    sup_n = B.node("ShaderNodeTexNoise")
+    sup_n.inputs["Scale"].default_value = 1.0 / (0.6 * MM)
+    sup_n.inputs["Detail"].default_value = 6.0
+    sup_n.inputs["Roughness"].default_value = 0.65
+    B.link(coord, sup_n.inputs["Vector"])
+    # ausgerissene Oberfläche: etwas heller/grauer, körnig (nicht weiss), Stärke schwankt fleckig
+    whiten = B.math("MULTIPLY", sup_f, B.math("MULTIPLY", sup_n.outputs["Factor"], 0.4))
+    colour = B.mix_colour(whiten, colour, B.mix_colour(0.45, colour, (0.30, 0.30, 0.31)))
+    rough_out = B.mix_float(sup_f, rough_out, 0.9)
+    spec_out = B.mix_float(sup_f, spec_out, 0.35)
     bsdf_rough_src = [rough_out]
     B.link(rough_out, bsdf.inputs["Roughness"])
     B._set(bsdf.inputs["Specular IOR Level"], spec_out)
@@ -424,6 +454,28 @@ def build_material(preset: dict, rgba: tuple, name: str,
     jit = B.math("MULTIPLY", B.math("SUBTRACT", bead_att, 0.5), horiz.outputs["Result"])
     rough_j = B.math("ADD", bsdf_rough_src[0], B.math("MULTIPLY", jit, preset.get("bead_rough_jitter", 0.12)))
     B.link(rough_j, bsdf.inputs["Roughness"])
+    # Support-Abdruck: feine Interface-Riefen (ca. 0,5 mm), ausgerissene Fasern, Krater
+    sw = B.node("ShaderNodeTexWave", wave_type="BANDS")
+    sw.inputs["Scale"].default_value = 1.0 / (0.5 * MM)
+    sw.inputs["Distortion"].default_value = 3.0
+    sw.inputs["Detail"].default_value = 4.0
+    B.link(coord, sw.inputs["Vector"])
+    sf_n = B.node("ShaderNodeTexNoise")
+    sf_n.inputs["Scale"].default_value = 1.0 / (0.12 * MM)
+    sf_n.inputs["Detail"].default_value = 10.0
+    sf_n.inputs["Roughness"].default_value = 0.75
+    B.link(coord, sf_n.inputs["Vector"])
+    sv2 = B.node("ShaderNodeTexVoronoi", feature="F1")
+    sv2.inputs["Scale"].default_value = 1.0 / (0.35 * MM)
+    B.link(coord, sv2.inputs["Vector"])
+    s_h = B.math("ADD", B.math("MULTIPLY", sw.outputs["Fac"], 0.5),
+                 B.math("ADD", sf_n.outputs["Factor"], B.math("MULTIPLY", sv2.outputs["Distance"], 0.6)))
+    s_b = B.node("ShaderNodeBump")
+    B.link(sup_f, s_b.inputs["Strength"])
+    s_b.inputs["Distance"].default_value = 0.06 * MM
+    B.link(s_h, s_b.inputs["Height"])
+    B.link(normal, s_b.inputs["Normal"])
+    normal = s_b.outputs["Normal"]
     # --- Kantenverrundung: gedruckte Kanten sind nie rasiermesserscharf (Wulst, Elefantenfuss);
     # der Bevel-Normalenversatz fängt dort feine Glanzlinien und nimmt den CAD-Look.
     bev_r = preset.get("edge_round_mm", 0.22)

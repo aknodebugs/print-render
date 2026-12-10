@@ -69,6 +69,8 @@ class ParseResult:
     feature_counts: dict[str, int]          # Extrusions-Bewegungen je Feature (alle, ungefiltert)
     tools_used: set[int]
     bbox: tuple[float, float, float, float, float, float] | None   # xmin,ymin,zmin,xmax,ymax,zmax
+    # Support-Bahnen (auch wenn Support nicht gerendert wird): (x0, y0, x1, y1, z, Breite, Höhe, Interface)
+    support: list = field(default_factory=list)
 
     def summary(self) -> dict:
         by_feature: dict[str, dict] = {}
@@ -159,6 +161,7 @@ def parse_gcode(
     cur: ToolPath | None = None
     counts: dict[str, int] = {}
     tools_used: set[int] = set()
+    support: list = []
     bb = [math.inf, math.inf, math.inf, -math.inf, -math.inf, -math.inf]
 
     def end_path():
@@ -238,6 +241,8 @@ def parse_gcode(
             if extruding:
                 counts[feature] = counts.get(feature, 0) + 1
                 wanted = feature in keep and (obj is not None or not has_labels)
+                if feature in FEATURES_SUPPORT and not include_support and not is_arc:
+                    support.append((x, y, nx, ny, nz, width, height, feature == "Support interface"))
             else:
                 wanted = False
 
@@ -307,4 +312,5 @@ def parse_gcode(
         feature_counts=counts,
         tools_used=tools_used,
         bbox=bbox,
+        support=support,
     )

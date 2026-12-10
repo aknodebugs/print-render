@@ -58,6 +58,7 @@ class MeshData:
     face_layer: np.ndarray     # (F,) int32
     vert_plate: np.ndarray | None = None   # (V,) float32: 1 = lag auf der Druckplatte
     vert_edge: np.ndarray | None = None    # (V,) float32: -1 … 0 (Bahnmitte) … 1, quer zur Bahn
+    vert_support: np.ndarray | None = None  # (V,) float32: 0 … 1 Kontakt mit (entferntem) Support
     vert_bead: np.ndarray | None = None    # (V,) float32: Zufallswert je Bahn (0..1)
 
     @property
@@ -146,7 +147,7 @@ def _wobble(s: np.ndarray, phases: np.ndarray) -> np.ndarray:
 def sweep_paths(paths: list[ToolPath], k: int = 8, default_width: float = 0.42,
                 seam_residual: float | None = -0.05, irregularity: float = 1.0,
                 seed: int = 7, profile_exponent: float = None,
-                layer_overlap: float = LAYER_OVERLAP) -> MeshData:
+                layer_overlap: float = LAYER_OVERLAP, support=None) -> MeshData:
     """Alle Bahnen in ein gemeinsames Mesh umwandeln (vollständig vektorisiert).
 
     seam_residual: Restspalt der Naht in mm (negativ = Überlappung, None = wie gesliced).
@@ -286,6 +287,18 @@ def sweep_paths(paths: list[ToolPath], k: int = 8, default_width: float = 0.42,
         flat = on_plate[:, None] & (V[:, :, 2] < bottom + 1e-4)
         V[:, :, 2] = np.where(on_plate[:, None], np.maximum(V[:, :, 2], bottom), V[:, :, 2])
         plate[flat] = 1.0
+    # Spuren von entferntem Support (support_marks.SupportMap): Kontakt markieren, Unterseite verformen
+    sup = None
+    if support is not None and support.ok:
+        pv = prof[:, 1]
+        down = np.clip(-pv * 1.6 - 0.1, 0.0, 1.0)[None, :]
+        up = np.clip(pv * 1.6 - 0.1, 0.0, 1.0)[None, :]
+        sup = support.contact(V, down, up)
+        sup[plate > 0] = 0.0
+        # weich entlang der Bahn (keine Blöcke an Rasterkanten)
+        if len(sup) > 2:
+            sup[1:-1] = np.maximum(sup[1:-1], 0.5 * (sup[:-2] + sup[2:]) * 0.8)
+        support.deform(V, sup)
     verts = V.reshape(-1, 3).astype(np.float32)
     # Für das Material: Lage quer zur Bahn (Fugen zwischen Nachbarbahnen auf Ober-/Unterseiten)
     # und ein Zufallswert je Bahn (jede Bahn glänzt/liegt minimal anders)
@@ -328,4 +341,5 @@ def sweep_paths(paths: list[ToolPath], k: int = 8, default_width: float = 0.42,
         vert_plate=plate.ravel(),
         vert_edge=edge.ravel(),
         vert_bead=bead.ravel(),
+        vert_support=None if sup is None else sup.ravel(),
     )

@@ -77,7 +77,7 @@ def mesh_from_data(name: str, m: MeshData, offset_mm: np.ndarray, tool_to_slot: 
     if m.vert_plate is not None and len(m.vert_plate) == m.n_verts:
         pl = me.attributes.new("pr_plate", "FLOAT", "POINT")
         pl.data.foreach_set("value", m.vert_plate)
-    for an, arr in (("pr_edge", m.vert_edge), ("pr_bead", m.vert_bead)):
+    for an, arr in (("pr_edge", m.vert_edge), ("pr_bead", m.vert_bead), ("pr_support", m.vert_support)):
         if arr is not None and len(arr) == m.n_verts:
             at = me.attributes.new(an, "FLOAT", "POINT")
             at.data.foreach_set("value", arr)
@@ -91,7 +91,7 @@ def mesh_from_data(name: str, m: MeshData, offset_mm: np.ndarray, tool_to_slot: 
 def build_print(paths: list[ToolPath], filaments: list[Filament], name: str,
                 k: int = 8, center: bool = True, preset_override: str | None = None,
                 colour_override: str | None = None,
-                filament_override: str | None = None) -> tuple[bpy.types.Object, dict]:
+                filament_override: str | None = None, support: list | None = None) -> tuple[bpy.types.Object, dict]:
     """Ein Objekt je G-Code-Objekt-ID, alle unter einem Empty ``name``.
 
     Rückgabe: (Empty, Statistik). Das Teil steht mittig auf z=0 (wenn center=True).
@@ -119,8 +119,20 @@ def build_print(paths: list[ToolPath], filaments: list[Filament], name: str,
              "materials": {i: p["key"] for i, p in presets.items()}}
     # Bahnform je Material: CF/GF füllen die Fugen, Schichtlinien sind flacher (Preset "bead")
     bead = next((p.get("bead") for p in presets.values() if p.get("bead")), None) or {}
+    # Support wurde entfernt: Kontaktstellen rau/durchgehangen, ein paar Reste kleben noch
+    smap = None
+    import os
+    if os.environ.get("PR_NO_SUPPORT_MARKS"):
+        support = None
+    if support:
+        from .support_marks import SupportMap
+        smap = SupportMap(support)
+        main = max(by_obj, key=lambda o: len(by_obj[o]))
+        rem = smap.remnants(by_obj[main], by_obj[main][0].tool)
+        by_obj[main] = by_obj[main] + rem
+        print(f"Support-Spuren: {len(support):,} Support-Bahnen, {len(rem)} Reststücke")
     for oid, ps in sorted(by_obj.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)):
-        kw = {}
+        kw = {"support": smap}
         if "exponent" in bead:
             kw["profile_exponent"] = bead["exponent"]
         if "overlap" in bead:
