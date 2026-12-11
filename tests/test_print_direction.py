@@ -28,6 +28,19 @@ def test_candidates_auto_first_and_flat_on_largest_face():
     assert len({tuple(np.round(np.array(x["rot"])[2], 3)) for x in c}) == len(c)   # keine Doppelten
 
 
+def test_unstable_print_pose_never_chosen():
+    """Auf einer Kante balancierend (z. B. Schiene auf den Fasen ihrer Zähne) wird nie gedruckt."""
+    from printrender.assembly import _rot_down, print_orientation
+    tri = _box(100, 20, 20)
+    edge = orientation_score(tri, _rot_down(np.array([0.0, 1.0, -1.0])))
+    assert edge["tip"] < 0                            # fällt sofort um
+    flat = orientation_score(tri, np.eye(3))
+    assert flat["tip"] > 40
+    R, sc = print_orientation(tri)
+    assert sc["tip"] >= 10
+    assert all(c["rot"] is not None for c in orientation_candidates(tri))
+
+
 def test_render_command_passes_print_rot():
     from studio import core
     cfg = dict(core.DEFAULT_CONFIG, blender="blender", output="out")

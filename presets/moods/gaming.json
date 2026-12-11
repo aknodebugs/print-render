@@ -22,7 +22,7 @@
     "rough_range": [0.1, 0.3],
     "coat": 0.7,
     "coat_roughness": 0.3,
-    "tint": [0.32, 0.6, 1.0],
+    "tint": [0.22, 0.42, 0.7],
     "wall": "#1A1920",
     "wall_distance": 0.5,
     "decor": [

@@ -210,7 +210,8 @@ def lay_flat_rotation(tri: np.ndarray, top: int = 40) -> np.ndarray:
     return np.eye(3) + vx + vx @ vx / (1 + c)
 
 
-ORIENT_VERSION = 2       # bei Änderung der Bewertung: Cache ungültig, neu slicen
+ORIENT_VERSION = 3       # bei Änderung der Bewertung: Cache ungültig, neu slicen
+PRINT_MIN_TIP_DEG = 10.0  # so sicher muss ein Teil auf der Platte stehen (ohne Stützen umfallend = nie)
 
 
 def _rot_down(d: np.ndarray) -> np.ndarray:
@@ -237,8 +238,17 @@ def orientation_score(tri: np.ndarray, R: np.ndarray, overhang_deg: float = 45.0
     contact = float(a[(n[:, 2] < -0.99) & low].sum())
     over = float(a[(n[:, 2] < -np.cos(np.radians(overhang_deg))) & ~low].sum())
     h = float(t[..., 2].max() - zmin)
-    return {"contact": contact, "overhang": over, "height": h,
+    # Steht das Teil von selbst? Schwerpunkt (dünnwandig: Masse ~ Fläche) über der Auflage.
+    # Schmale Streifen oder einzelne Pads (z. B. Fasen der Zähne einer Schiene) tragen nicht.
+    from .rest import tip_angle
+    com = (t.mean(axis=1) * a[:, None]).sum(axis=0) / max(a.sum(), 1e-12)
+    tip = tip_angle(t.reshape(-1, 3), com, 0.05)
+    return {"contact": contact, "overhang": over, "height": h, "tip": tip,
             "cost": over - 0.25 * contact + 2.0 * h}
+
+
+def _stable(sc: dict) -> bool:
+    return sc["tip"] >= PRINT_MIN_TIP_DEG
 
 
 def _scored_candidates(tri: np.ndarray, top: int = 24):
@@ -261,11 +271,13 @@ def print_orientation(tri: np.ndarray, top: int = 24) -> tuple[np.ndarray, dict]
     """Drucklage wie ein erfahrener Drucker sie wählt: so wenig Stützmaterial wie möglich, satte
     Auflage auf der Platte, nicht unnötig hoch. Kandidaten: die Lage aus dem CAD, die sechs
     Achsrichtungen und die grössten ebenen Flächen. Ist die CAD-Lage (fast) gleich gut, bleibt sie –
-    Konstrukteure legen Druckteile meist schon richtig hin."""
+    Konstrukteure legen Druckteile meist schon richtig hin. Nur Lagen, in denen das Teil von selbst
+    sicher auf der Platte steht – kein Balancieren auf Kanten oder kleinen Pads."""
     scored, total = _scored_candidates(tri, top)
     cad = scored[0]
-    best = min(scored, key=lambda x: x[0]["cost"])
-    if cad[0]["cost"] <= best[0]["cost"] + 0.03 * total:
+    pool = [s for s in scored if _stable(s[0])] or scored
+    best = min(pool, key=lambda x: x[0]["cost"])
+    if (_stable(cad[0]) or not _stable(best[0])) and cad[0]["cost"] <= best[0]["cost"] + 0.03 * total:
         best = cad
     return best[1], best[0]
 
@@ -275,7 +287,7 @@ def orientation_candidates(tri: np.ndarray, n: int = 6) -> list[dict]:
     scored, _ = _scored_candidates(tri)
     R_auto, _ = print_orientation(tri)
     out, seen = [], []
-    for sc, R, d in sorted(scored, key=lambda x: x[0]["cost"]):
+    for sc, R, d in sorted(scored, key=lambda x: (not _stable(x[0]), x[0]["cost"])):
         d = d / np.linalg.norm(d)
         if any(float(d @ e) > 0.995 for e in seen):
             continue
