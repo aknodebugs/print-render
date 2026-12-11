@@ -2,12 +2,12 @@
   "label": "ASA CF",
   "inherits": "generic_cf",
   "notes": "ASA-CF nach echten Fotos des Nutzers (X1C, 0.2 mm): dichtes, sandiges Mikrorelief (grain 0.12 mm) mit feinen hellen Faser-Glitzerpunkten, Schichtlinien nur bei Streiflicht leicht sichtbar (flache Bahnen: bead exponent 6, overlap 1.35), dunkles Anthrazit, satiner Schimmer, kein Staub.",
-  "roughness": 0.42,
+  "roughness": 0.48,
   "ior": 1.53,
   "specular": 0.4,
-  "sheen": 0.08,
+  "sheen": 0.0,
   "micro_bump": {
-    "strength": 0.05,
+    "strength": 0.3,
     "size_mm": 0.12,
     "aspect": 2.0
   },
@@ -16,7 +16,7 @@
   "colour": {
     "saturation": 0.08,
     "min_albedo": 0.02,
-    "value": 0.55
+    "value": 0.4
   },
   "fibres": {
     "density": 0.1,
@@ -32,17 +32,17 @@
     "height": 0.8
   },
   "bead": {
-    "exponent": 6,
-    "overlap": 1.35
+    "exponent": 3,
+    "overlap": 1.15
   },
   "layer_var": {
-    "rough": 0.05,
-    "albedo": 0.035,
-    "bump": 0.05
+    "rough": 0.12,
+    "albedo": 0.08,
+    "bump": 0.18
   },
   "dust": {
-    "specks": 0.0,
-    "speck_mm": 0.12,
-    "blotch": 0.03
+    "specks": 0.035,
+    "speck_mm": 0.15,
+    "blotch": 0.18
   }
 }
