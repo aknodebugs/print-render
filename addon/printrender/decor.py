@@ -536,6 +536,17 @@ def led_strip(parent, x, y, z, length, colour, strength=40.0, vertical=False, ro
 # ------------------------------------------------------------------ Gesamtszene
 
 
+def _scan_size(tex_id: str, cfg: dict, radius: float):
+    """Kantenlänge (m), die ein Scan auf der Platte abdeckt. Bei kleinen Teilen rückt die Kamera so nah,
+    dass ein 8K-Scan der vollen Grösse (0,18 mm/px) 5-10fach vergrössert und verwaschen wirkt: dann
+    den Scan kleiner legen (feinere Maserung), höchstens bis desk_min_size_m."""
+    from . import assets
+    full = cfg.get("desk_size_m") or assets.TEXTURE_SIZE_M.get(tex_id, 1.0)
+    ref = cfg.get("desk_ref_radius_m", 0.05)          # ab diesem Teilradius volle Grösse
+    lo = cfg.get("desk_min_size_m", full * 0.35)
+    return max(lo, min(full, full * radius / ref))
+
+
 def build_desk(rig, cfg: dict, radius: float, resolve_colour):
     """Tischplatte (+ optional Schreibtischunterlage), Wand und Deko an `rig` hängen.
 
@@ -556,6 +567,7 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
                                     micro=cfg.get("micro", 1.0), coat=cfg.get("coat", 0.0),
                                     coat_roughness=cfg.get("coat_roughness", 0.18),
                                     coat_detail=cfg.get("coat_detail", 1.0),
+                                    size_m=_scan_size(scan[0], cfg, radius),
                                     rough_range=tuple(cfg.get("rough_range", (0.22, 0.62))),
                                     displace=cfg.get("displace_m", 0.0),
                                     displace_fade=(radius * 2.5 + 0.03, radius * 6.0 + 0.12),

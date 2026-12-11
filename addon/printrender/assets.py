@@ -545,7 +545,7 @@ def _coat_detail(nt, b, tc, coat, rough, amount, wave, micro_h, pore, near):
         nt.links.new(nrm, op.inputs["Normal"])
     nrm = op.outputs["Normal"]
     if micro_h is not None:
-        gb = node("ShaderNodeBump", Strength=0.22 * amount, Distance=0.00012)
+        gb = node("ShaderNodeBump", Strength=min(1.0, 0.55 * amount), Distance=0.00012)
         nt.links.new(micro_h, gb.inputs["Height"])
         nt.links.new(nrm, gb.inputs["Normal"])
         nrm = gb.outputs["Normal"]

@@ -27,7 +27,7 @@
       0.3
     ],
     "coat": 0.7,
-    "coat_roughness": 0.3,
+    "coat_roughness": 0.16,
     "tint": [
       0.42,
       0.45,
@@ -58,7 +58,8 @@
         "colour": "accent2",
         "strength": 380
       }
-    ]
+    ],
+    "micro": 1.5
   },
   "world": {
     "hdri": "neon_photostudio",
