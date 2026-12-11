@@ -19,7 +19,7 @@
   ],
   "environment": {
     "type": "desk",
-    "desk": "black",
+    "desk": "black_table",
     "mat": null,
     "grime": 0.3,
     "rough_range": [
@@ -29,9 +29,9 @@
     "coat": 0.7,
     "coat_roughness": 0.3,
     "tint": [
-      0.22,
       0.42,
-      0.7
+      0.45,
+      0.8
     ],
     "wall": "#1A1920",
     "wall_distance": 0.5,
@@ -75,7 +75,8 @@
       ],
       "power": 6.12,
       "size": 0.12,
-      "colour": "#E8EAF5"
+      "colour": "#E8EAF5",
+      "desk": "diffuse"
     },
     {
       "name": "fill",
@@ -182,7 +183,7 @@
         0.0,
         0.0
       ],
-      "power": 3.0,
+      "power": 2.4,
       "size": 2.0,
       "size_y": 0.4,
       "colour": "accent1"
@@ -199,7 +200,7 @@
         -0.15,
         0.0
       ],
-      "power": 3.5,
+      "power": 2.8,
       "size": 1.0,
       "size_y": 0.5,
       "colour": "accent2"

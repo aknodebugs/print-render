@@ -72,7 +72,8 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
                   bump=1.0, rotate_deg=0.0, size_m: float | None = None, antitile: bool = False,
                   grime: float = 0.0, micro: float = 1.0, dust: float = 0.0,
                   coat: float = 0.0, coat_roughness: float = 0.18, rough_range=(0.22, 0.62),
-                  displace: float = 0.0, displace_fade=None, detail_fade=None):
+                  displace: float = 0.0, displace_fade=None, detail_fade=None,
+                  coat_detail: float = 0.0):
     """Material aus Scan-Texturen (Farbe, Rauheit, Normal), Projektion über Objektkoordinaten
     in echter Grösse. tint: lineare RGB-Multiplikation (z. B. Wand umfärben).
     antitile: zweite, gedrehte und verschobene Abtastung, per Rauschen eingeblendet -> keine sichtbare
@@ -190,6 +191,7 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         nt.links.new(col, dk.inputs[6])
         col = dk.outputs[2]
     micro_h = None
+    pore = None
     near = None
     nfade = detail_fade or displace_fade          # Nahdetail (Albedo/Glanz) – weit draussen, im Unscharfen
     if nfade:
@@ -255,6 +257,7 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         pr.inputs["From Min"].default_value = 0.1 if axis else 0.12     # Holz: vereinzelte Poren, nicht flächig
         pr.inputs["From Max"].default_value = 0.04 if axis else 0.0     # Holz: Poren mit weichem Rand
         nt.links.new(pv.outputs["Distance"], pr.inputs["Value"])
+        pore = pr.outputs["Result"]
         hsum = nt.nodes.new("ShaderNodeMath")
         hsum.operation = "MULTIPLY_ADD"
         nt.links.new(pr.outputs["Result"], hsum.inputs[0])
@@ -447,9 +450,107 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         # das verankert das Teil optisch auf der Platte
         b.inputs["Coat Weight"].default_value = coat
         b.inputs["Coat Roughness"].default_value = coat_roughness
-        if wave is not None and "Coat Normal" in b.inputs:
+        if coat_detail > 0:
+            _coat_detail(nt, b, tc, coat, coat_roughness, coat_detail, wave, micro_h, pore, near)
+        elif wave is not None and "Coat Normal" in b.inputs:
             nt.links.new(wave, b.inputs["Coat Normal"])
     return m
+
+
+def _coat_detail(nt, b, tc, coat, rough, amount, wave, micro_h, pore, near):
+    """Benutzte Lackoberfläche statt Kunststoff-Glanz. Eine echte lackierte Tischplatte spiegelt nie
+    gleichmässig: Wisch- und Fettspuren (mal matter, mal glänzender), feine Haarkratzer in
+    wechselnden Richtungen, Staub AUF dem Lack (stumpf, ohne Lackglanz), Orangenhaut und Poren, in
+    die der Lack einsinkt. Gerade bei fast schwarzem Holz sieht man fast nur diese Lackschicht."""
+    def node(kind, **inp):
+        n = nt.nodes.new(kind)
+        for k, v in inp.items():
+            if k.startswith("_"):
+                setattr(n, k[1:], v)
+            else:
+                n.inputs[k].default_value = v
+        return n
+
+    def op_(op, a, bb=None, clamp=False):
+        n = node("ShaderNodeMath", _operation=op, _use_clamp=clamp)
+        for i, v in enumerate((a, bb)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                nt.links.new(v, n.inputs[i])
+        return n.outputs[0]
+
+    def noise(scale_m, detail=3.0, rough_=0.5, distortion=0.0, vec=None):
+        n = node("ShaderNodeTexNoise", Scale=1.0 / scale_m, Detail=detail, Roughness=rough_, Distortion=distortion)
+        nt.links.new(vec or tc.outputs["Object"], n.inputs["Vector"])
+        return n.outputs["Fac"]
+
+    def ramp(v, lo, hi, to_lo=0.0, to_hi=1.0):
+        n = node("ShaderNodeMapRange", **{"From Min": lo, "From Max": hi, "To Min": to_lo, "To Max": to_hi})
+        nt.links.new(v, n.inputs["Value"])
+        return n.outputs["Result"]
+
+    # Wisch-/Fettspuren: grossflächig (~5-12 cm) leicht matter oder glänzender
+    smear = ramp(noise(0.07, 4.0, 0.55), 0.3, 0.7, -0.10, 0.16)
+    wipe = ramp(noise(0.012, 2.0, 0.5, distortion=2.5), 0.35, 0.65, -0.04, 0.06)   # feinere Wischbahnen
+    r = op_("ADD", op_("ADD", smear, wipe), rough)
+    # Haarkratzer: kurze, gerade, sehr feine Linien (3-12 mm) in vielen Richtungen, nur vereinzelt –
+    # gestreckte Voronoi-Zellen, deren Längskanten als Kratzer übrig bleiben
+    scratches = None
+    for ang, length, seed in ((11.0, 0.008, 0.0), (64.0, 0.012, 3.7), (118.0, 0.006, 7.1), (157.0, 0.01, 1.9)):
+        mp = node("ShaderNodeMapping", _vector_type="POINT", Rotation=(0.0, 0.0, math.radians(ang)),
+                  Location=(seed, seed * 0.6, 0.0), Scale=(1.0 / length, 1.0 / 0.0009, 1.0 / 0.0009))
+        nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+        ve = node("ShaderNodeTexVoronoi", _feature="DISTANCE_TO_EDGE", Scale=1.0)
+        nt.links.new(mp.outputs["Vector"], ve.inputs["Vector"])
+        vc = node("ShaderNodeTexVoronoi", Scale=1.0)
+        nt.links.new(mp.outputs["Vector"], vc.inputs["Vector"])
+        line = ramp(ve.outputs["Distance"], 0.035, 0.0)                 # feine Kante (~0,03 mm)
+        pick = ramp(vc.outputs["Color"], 0.93, 0.935)                   # nur wenige Zellen
+        patch = ramp(noise(0.06, 2.0, 0.5), 0.45, 0.62)                 # gehäuft an Arbeitsstellen
+        s = op_("MULTIPLY", op_("MULTIPLY", line, pick), patch)
+        scratches = s if scratches is None else op_("MAXIMUM", scratches, s)
+    scratches = op_("MULTIPLY", scratches, 0.8 * amount, clamp=True)
+    r = op_("ADD", r, op_("MULTIPLY", scratches, 0.45))
+    if pore is not None:                               # Lack sinkt in die Poren: dort matter
+        r = op_("ADD", r, op_("MULTIPLY", pore, 0.18 * amount))
+    # Staub auf dem Lack: feine helle Körnchen (0,1-0,4 mm) + ein Hauch Flusen, stumpf
+    dv = node("ShaderNodeTexVoronoi", Scale=1.0 / 0.0011, Randomness=1.0)
+    nt.links.new(tc.outputs["Object"], dv.inputs["Vector"])
+    dot = ramp(dv.outputs["Distance"], 0.16, 0.05)
+    keep = ramp(dv.outputs["Color"], 0.86, 0.88)                     # nur jede ~8. Zelle
+    dens = ramp(noise(0.04, 2.0, 0.5), 0.35, 0.75, 0.25, 1.0)        # mal mehr, mal weniger Staub
+    dust = op_("MULTIPLY", op_("MULTIPLY", dot, keep), op_("MULTIPLY", dens, amount), clamp=True)
+    if near is not None:
+        dust = op_("MULTIPLY", dust, near)
+    r = op_("MAXIMUM", r, op_("MULTIPLY", dust, 0.95))
+    r = op_("MAXIMUM", op_("MINIMUM", r, 0.95), 0.04)
+    nt.links.new(r, b.inputs["Coat Roughness"])
+    # Staub hat keinen Lackglanz und ist hell-grau
+    cw = op_("MULTIPLY", op_("SUBTRACT", 1.0, dust), coat, clamp=True)
+    nt.links.new(cw, b.inputs["Coat Weight"])
+    # helles Streulicht der Staubkörner/Kratzer: etwas Albedo dazu (über Sheen, liegt "oben")
+    if "Sheen Weight" in b.inputs:
+        nt.links.new(op_("ADD", op_("MULTIPLY", dust, 0.9), op_("MULTIPLY", scratches, 0.25), clamp=True),
+                     b.inputs["Sheen Weight"])
+        b.inputs["Sheen Roughness"].default_value = 0.6
+        b.inputs["Sheen Tint"].default_value = (0.75, 0.73, 0.72, 1.0)
+    # Lacknormale: Welligkeit + Orangenhaut (~1,5 mm) + Maserung/Poren schwach durchgedrückt
+    nrm = wave
+    op = node("ShaderNodeBump", Strength=0.06 * amount, Distance=0.00004)
+    nt.links.new(noise(0.0016, 2.0, 0.5), op.inputs["Height"])
+    if nrm is not None:
+        nt.links.new(nrm, op.inputs["Normal"])
+    nrm = op.outputs["Normal"]
+    if micro_h is not None:
+        gb = node("ShaderNodeBump", Strength=0.22 * amount, Distance=0.00012)
+        nt.links.new(micro_h, gb.inputs["Height"])
+        nt.links.new(nrm, gb.inputs["Normal"])
+        nrm = gb.outputs["Normal"]
+    if "Coat Normal" in b.inputs:
+        nt.links.new(nrm, b.inputs["Coat Normal"])
 
 
 def hdri_world(hdri_id: str, strength: float, rotation_deg: float = 0.0, tint=None):

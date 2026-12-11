@@ -304,6 +304,8 @@ SCAN_DESKS = {
     "light": ("kitchen_wood", None, 1.3, 0),
     "black": ("dark_wood", (0.13, 0.12, 0.12), 1.2, 90),   # schwarz gebeizt, Maserung bleibt sichtbar
     "black_fine": ("kitchen_wood", (0.05, 0.045, 0.048), 1.2, 0),   # schwarz gebeizt, feiner Scan (0,6 m)
+    # schwarz gebeizte Massivholz-Tischplatte: Bretter, Bogenmaserung, Poren (1,5 m, 8K = 0,18 mm/px)
+    "black_table": ("wood_table_001", (0.3, 0.3, 0.32), 1.2, 0),
     "workbench": ("plywood", (0.7, 0.66, 0.62), 1.1, 0),   # Multiplex-Werkbankplatte, benutzt
 }
 
@@ -553,6 +555,7 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
                                     grime=cfg.get("grime", 0.0), dust=cfg.get("dust", 1.0),
                                     micro=cfg.get("micro", 1.0), coat=cfg.get("coat", 0.0),
                                     coat_roughness=cfg.get("coat_roughness", 0.18),
+                                    coat_detail=cfg.get("coat_detail", 1.0),
                                     rough_range=tuple(cfg.get("rough_range", (0.22, 0.62))),
                                     displace=cfg.get("displace_m", 0.0),
                                     displace_fade=(radius * 2.5 + 0.03, radius * 6.0 + 0.12),

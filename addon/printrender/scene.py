@@ -102,7 +102,7 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
     # "desk": false – Effektlicht wirkt nicht auf die Tischplatte. Sonst spiegelt sich die kleine,
     # helle Fläche im lackierten Tisch als Lichtfleck mitten auf der Platte, ohne dass eine Lampe
     # im Bild ist (sieht aus, als läge eine Lichtquelle auf dem Tisch).
-    no_desk = None
+    no_desk = only_desk = None
     desk_ob = next((o for o in rig.children if o.get("pr_desk")), None)
     for l in mood.get("lights", []):
         v = Vector(l["direction"]).normalized() * d * l.get("distance", 1.0)
@@ -117,6 +117,25 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
                 for co in no_desk.collection_objects:
                     co.light_linking.link_state = "EXCLUDE"
             ob.light_linking.receiver_collection = no_desk
+        elif l.get("desk") == "diffuse" and desk_ob is not None:
+            # Tisch bekommt Licht und Schatten, aber keinen Spiegelreflex der Lampe im Lack:
+            # Zwilling nur für den Tisch ohne Glanz-Strahlen, das Original lässt den Tisch aus.
+            if no_desk is None:
+                no_desk = bpy.data.collections.new("pr_not_desk")
+                no_desk.objects.link(desk_ob)
+                for co in no_desk.collection_objects:
+                    co.light_linking.link_state = "EXCLUDE"
+            ob.light_linking.receiver_collection = no_desk
+            twin = ob.copy()
+            twin.data = ob.data.copy()
+            twin.name = ob.name + "_desk"
+            bpy.context.scene.collection.objects.link(twin)
+            if only_desk is None:
+                only_desk = bpy.data.collections.new("pr_only_desk")
+                only_desk.objects.link(desk_ob)
+            twin.light_linking.receiver_collection = only_desk
+            twin.visible_glossy = False
+            twin.parent = rig
         ob.parent = rig
     # Teillicht: wirkt NUR auf das gedruckte Teil (Lichtverknüpfung). Ein kleiner, heller Streifen setzt
     # an jeder Schicht eine feine Glanzlinie – so liest man im Foto die FDM-Struktur, ohne den Raum
@@ -140,8 +159,9 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
     # und am Teil ändert sich nichts. Die Lampe selbst ist nie im Bild.
     dl = mood.get("desk_lights") or []
     if dl and desk_ob is not None:
-        only_desk = bpy.data.collections.new("pr_only_desk")
-        only_desk.objects.link(desk_ob)
+        if only_desk is None:
+            only_desk = bpy.data.collections.new("pr_only_desk")
+            only_desk.objects.link(desk_ob)
         for l in dl:
             ob = bb._area_light(f"desklight_{l.get('name', 'l')}", Vector(l["location"]),
                                 Vector(l.get("target", (0, 0, 0))), l["power"] * gain,
