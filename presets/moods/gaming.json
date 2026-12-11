@@ -2,7 +2,10 @@
   "label": "Gaming (RGB)",
   "notes": "Dunkles Zimmer, schwarz gebeizter Holztisch (Teil liegt direkt auf der Platte, Maserung und Gebrauchsspuren sichtbar), LED-Streifen an der Wand. Hauptlicht seitlich wie eine Schreibtischlampe (klarer Schlagschatten), wenig Fuell- und Umgebungslicht. Pink/Lila-Kantenlicht setzt farbige Reflexe aufs Teil. Farben mit --accent aenderbar.",
   "lens_mm": 50,
-  "zoom_mm": [28, 75],
+  "zoom_mm": [
+    28,
+    75
+  ],
   "exposure": 0.75,
   "look": "AgX - Medium High Contrast",
   "dof": {
@@ -19,10 +22,17 @@
     "desk": "black",
     "mat": null,
     "grime": 0.3,
-    "rough_range": [0.1, 0.3],
+    "rough_range": [
+      0.1,
+      0.3
+    ],
     "coat": 0.7,
     "coat_roughness": 0.3,
-    "tint": [0.22, 0.42, 0.7],
+    "tint": [
+      0.22,
+      0.42,
+      0.7
+    ],
     "wall": "#1A1920",
     "wall_distance": 0.5,
     "decor": [
@@ -157,6 +167,42 @@
       "size": 0.08,
       "size_y": 1.0,
       "colour": "#F4F2FF"
+    }
+  ],
+  "desk_lights": [
+    {
+      "name": "glow_left",
+      "location": [
+        -0.3,
+        0.45,
+        0.35
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "power": 6.0,
+      "size": 1.4,
+      "size_y": 0.3,
+      "colour": "accent1"
+    },
+    {
+      "name": "glow_right",
+      "location": [
+        0.45,
+        0.45,
+        0.3
+      ],
+      "target": [
+        0.15,
+        -0.1,
+        0.0
+      ],
+      "power": 4.5,
+      "size": 1.0,
+      "size_y": 0.3,
+      "colour": "accent2"
     }
   ]
 }

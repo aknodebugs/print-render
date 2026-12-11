@@ -135,6 +135,21 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
                                 size * l["size_y"] if l.get("size_y") else None, l.get("spread"))
             ob.light_linking.receiver_collection = recv
             ob.parent = rig
+    # Tischlicht (Meter, Watt): wirkt NUR auf die Tischplatte. Grosse, weiche Flächen in den
+    # Akzentfarben spiegeln sich im Lack als breiter Farbverlauf (Glanz der LED-Wand) – kein Fleck,
+    # und am Teil ändert sich nichts. Die Lampe selbst ist nie im Bild.
+    dl = mood.get("desk_lights") or []
+    if dl and desk_ob is not None:
+        only_desk = bpy.data.collections.new("pr_only_desk")
+        only_desk.objects.link(desk_ob)
+        for l in dl:
+            ob = bb._area_light(f"desklight_{l.get('name', 'l')}", Vector(l["location"]),
+                                Vector(l.get("target", (0, 0, 0))), l["power"] * gain,
+                                l.get("size", 1.0), col(l.get("colour", "#FFFFFF")), l.get("size_y"),
+                                l.get("spread"))
+            ob.light_linking.receiver_collection = only_desk
+            ob.visible_camera = False
+            ob.parent = rig
     # Raumlicht in echten Massen (Meter, Watt): beleuchtet Tisch und Deko
     for l in mood.get("room_lights", []):
         loc = Vector(l["location"])

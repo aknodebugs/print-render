@@ -7,6 +7,7 @@ Moods liegen als ``presets/moods/<key>.json``:
   "decor": [{"type": "plant|books|mug|monitor|led", "pos": [x, y], "rot": grad, ...}]}``
 * ``lights``: Produktlicht relativ zur Teilgrösse (Richtung, Leistungsfaktor, Grössenfaktor)
 * ``room_lights``: Raumlicht in Metern/Watt (Position, Ziel), beleuchtet Tisch und Deko
+* ``desk_lights``: wie room_lights, wirkt aber nur auf die Tischplatte (farbiger Glanz im Lack)
 * ``accent``: Akzentfarben; Farbangaben "accent1"/"accent2" verweisen darauf (RGB-LEDs)
 * ``world``, ``exposure``, ``look``, ``lens_mm``, ``dof`` (``{"fstop": 5.6}`` oder null)
 
@@ -120,7 +121,7 @@ def parse_formats(spec: str) -> list[str]:
 
 _LIGHT_KEYS = {"desk", "name", "direction", "power", "size", "size_y", "spread", "colour", "distance"}
 _ROOM_KEYS = {"name", "location", "target", "power", "size", "size_y", "spread", "colour"}
-_TOP_KEYS = {"label", "notes", "environment", "world", "lights", "part_lights", "post", "room_lights", "exposure", "look",
+_TOP_KEYS = {"label", "notes", "environment", "world", "lights", "part_lights", "post", "room_lights", "desk_lights", "exposure", "look",
              "lens_mm", "zoom_mm", "dof", "accent", "light_gain", "frame_margin", "frame_shift", "camera", "variation"}
 
 
@@ -154,7 +155,7 @@ def load_mood(key: str, mood_dir: str | Path = MOOD_DIR) -> dict:
         if not 0 < float(l.get("power", 0)) <= 1000:
             raise PresetError(f"{f.name}: Licht {i}: 'power' muss in (0, 1000] liegen")
         _check_colour(l.get("colour", "#FFFFFF"), f"{f.name}: Licht {i}")
-    for i, l in enumerate(room):
+    for i, l in enumerate(room + (m.get("desk_lights") or [])):
         bad = set(l) - _ROOM_KEYS
         if bad:
             raise PresetError(f"{f.name}: Raumlicht {i}: unbekannte Felder {sorted(bad)}")
