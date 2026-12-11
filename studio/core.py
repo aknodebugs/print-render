@@ -118,7 +118,7 @@ DEFAULT_CONFIG = {
     "render": {
         "mood": "gaming", "filament": "ASA-CF/Schwarz", "bed": "auto", "layouts": "all",
         "views": "three_quarter,three_quarter_back,front,left,top,detail", "format": "16:9,9:16",
-        "quality": "final", "video": True, "video_layout": "auto",
+        "quality": "final", "res": "4k", "video": True, "video_layout": "auto",
         "distances": "nah,normal,weit", "distance_var": 15,
         "printer": "X1C", "nozzle": 0.4, "layer_height": 0.2, "process": "", "walls": None, "infill": None,
         "extra": "",
@@ -910,6 +910,13 @@ class Runner(threading.Thread):
             self.store.save()
             return
         self.cfg["blender"] = b
+        # Noch nichts gerendert: immer in der aktuell eingestellten Auflösung (Standard 4K) starten,
+        # egal was beim Hinzufügen galt
+        if job.images == 0:
+            try:
+                job.settings["res"] = load_config().get("render", {}).get("res", "4k")
+            except Exception:
+                job.settings["res"] = "4k"
         cmd = render_command(self.cfg, job, source)
         if source and source != job.source:
             log(f"Quelle aus Ausweichordner: {source}")

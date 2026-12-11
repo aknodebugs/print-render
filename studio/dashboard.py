@@ -139,6 +139,19 @@ class ImageCard(QLabel):
             w, h = pw * s, ph * s
             p.drawPixmap(QRectF(r.center().x() - w / 2, r.center().y() - h / 2, w, h), self._pm,
                          QRectF(self._pm.rect()))
+            if getattr(self, "video", False):
+                # Video: runder Play-Knopf in der Mitte
+                d = min(r.width(), r.height()) * 0.34
+                c = r.center()
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(0, 0, 0, 140))
+                p.drawEllipse(c, d / 2, d / 2)
+                tri = QPainterPath()
+                tri.moveTo(c.x() - d * 0.13, c.y() - d * 0.2)
+                tri.lineTo(c.x() + d * 0.22, c.y())
+                tri.lineTo(c.x() - d * 0.13, c.y() + d * 0.2)
+                tri.closeSubpath()
+                p.fillPath(tri, QColor(255, 255, 255, 230))
         p.end()
 
 
@@ -171,6 +184,8 @@ class Dashboard(QWidget):
         self.win = win
         self._recent: list[str] = []
         self._recent_t = 0.0
+        self._posters: dict[str, str] = {}      # Vorschaubild -> Video (fertige Kamerafahrten)
+        self._poster_busy: set[str] = set()
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(16)
@@ -335,9 +350,9 @@ class Dashboard(QWidget):
         thumbs.setSpacing(8)
         self.thumbs = [ImageCard(90) for _ in range(3)]
         for t in self.thumbs:
-            t.clicked = (lambda t=t: self.show_full(t.path))
+            t.clicked = (lambda t=t: self._open_thumb(t.path))
             t.setCursor(Qt.PointingHandCursor)
-            t.setToolTip("Klicken: in voller Auflösung ansehen")
+            t.setToolTip("Klicken: Bild in voller Auflösung ansehen bzw. Video abspielen")
             thumbs.addWidget(t)
         v2.addLayout(thumbs)
         lower.addWidget(c1, 3)
@@ -623,6 +638,12 @@ class Dashboard(QWidget):
                         for f in sub.glob("*.png"):
                             if "_9x16" not in f.name and not f.name.lower().startswith(("sheet", "contact", "uebersicht", "overview")):
                                 found.append((f.stat().st_mtime, str(f)))
+                        for f in sub.glob("*.mp4"):
+                            if "_9x16" in f.name or ".teil." in f.name:
+                                continue
+                            poster = self._poster(f)
+                            if poster:
+                                found.append((f.stat().st_mtime, poster))
             except OSError:
                 continue
             if len(found) >= 40:
@@ -630,6 +651,61 @@ class Dashboard(QWidget):
         found.sort(reverse=True)
         self._recent = [p for _, p in found[:n]]
         return self._recent
+
+    @staticmethod
+    def _res_label(job) -> str:
+        return "1080p" if job.settings.get("res") == "1080" else "4K"
+
+    def _poster(self, mp4: Path) -> str | None:
+        """Vorschaubild eines fertigen Videos (Bild aus der Mitte, zwischengespeichert in _data/thumbs).
+        Fehlt es noch, wird es im Hintergrund erzeugt und erscheint beim nächsten Auffrischen."""
+        import hashlib
+        try:
+            st = mp4.stat()
+        except OSError:
+            return None
+        if time.time() - st.st_mtime < 15:          # wird evtl. noch geschrieben
+            return None
+        key = hashlib.md5(f"{mp4}|{st.st_mtime_ns}".encode()).hexdigest()[:16]
+        poster = core.DATA / "thumbs" / f"{key}.jpg"
+        if poster.is_file():
+            self._posters[str(poster)] = str(mp4)
+            return str(poster)
+        if key in self._poster_busy:
+            return None
+        self._poster_busy.add(key)
+
+        def run():
+            import subprocess
+            try:
+                import imageio_ffmpeg
+                ff = imageio_ffmpeg.get_ffmpeg_exe()
+                poster.parent.mkdir(parents=True, exist_ok=True)
+                tmp = poster.with_suffix(".tmp.jpg")
+                subprocess.run([ff, "-y", "-loglevel", "error", "-ss", "4", "-i", str(mp4), "-frames:v", "1",
+                                "-vf", "scale=960:-2", "-q:v", "3", str(tmp)],
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=60)
+                if tmp.is_file():
+                    tmp.replace(poster)
+                    self._recent_t = 0.0                # beim nächsten Auffrischen neu einsammeln
+            except Exception:
+                pass
+            finally:
+                self._poster_busy.discard(key)
+        import threading
+        threading.Thread(target=run, daemon=True).start()
+        return None
+
+    def _open_thumb(self, path: str):
+        mp4 = self._posters.get(path)
+        if mp4:
+            import os
+            try:
+                os.startfile(mp4)
+            except OSError:
+                pass
+        elif path:
+            self.show_full(path)
 
     def _stop_current(self):
         r = self.win.runner
@@ -674,7 +750,8 @@ class Dashboard(QWidget):
         if not (vp and not job):        # sonst gehört die Statuskarte der Video-Vorschau (kein Hin und Her = kein Flackern)
             self.dot.setStyleSheet(f"color: {colour}; font-size: 20px;")
             self.state.setText(text)
-            self.file.setText(job.name if job else (f"{waiting} Auftrag/Aufträge in der Warteschlange" if waiting
+            self.file.setText(f"{job.name}  ·  {self._res_label(job)}" if job
+                              else (f"{waiting} Auftrag/Aufträge in der Warteschlange" if waiting
                                                    else "Keine offenen Aufträge"))
             self.msg.setText((self.phase_text(job) or job.message if job else "") or "Lege STEP-Dateien in einen "
                              "überwachten Ordner oder ziehe sie in dieses Fenster.")
@@ -737,6 +814,7 @@ class Dashboard(QWidget):
             self.hero_img.setToolTip("Video-Vorschau läuft in Schleife – klicken: als MP4 öffnen"
                                      if v.get("done") else "Video-Vorschau wird gerendert")
             for t, path in zip(self.thumbs, imgs[1:] + [None] * 3):
+                t.video = bool(path and path in self._posters)
                 t.load(path)
             return
         if self._vp_timer.isActive():
@@ -747,7 +825,9 @@ class Dashboard(QWidget):
             if fresh:
                 self.hero_img.load(str(core.live_image(core.LIVE_FILE, live)), force=True)
             fr = f"  ·  Frame {live.get('frame', 0)}/{live['frames']}" if live.get("frames") else ""
-            self.why.setText(f"LIVE  ·  {live.get('name', '')}{fr}")
+            px = live.get("res") or []
+            px = f"  ·  {px[0]}×{px[1]} px" if len(px) == 2 else ""
+            self.why.setText(f"LIVE  ·  {live.get('name', '')}{fr}{px}")
             if self.big and self.big.isVisible() and fresh:
                 self.big.img.load(str(core.live_image(core.LIVE_FILE, live)), force=True)
                 self.big.setWindowTitle(f"Live – {live.get('name', '')} – {live.get('percent', 0)} %")
@@ -760,4 +840,6 @@ class Dashboard(QWidget):
                 self.hero_img.placeholder = "Noch kein Bild"
                 self.hero_img.load(imgs[0])
             for t, path in zip(self.thumbs, imgs[1:] + [None] * 3):
-                t.load(path)
+                t.video = bool(path and path in self._posters)
+                t.load(path, force=t.video != getattr(t, "_was_video", False))
+                t._was_video = t.video
