@@ -62,7 +62,7 @@
   },
   "world": {
     "hdri": "neon_photostudio",
-    "strength": 0.5,
+    "strength": 0.12,
     "rotation": 0
   },
   "lights": [
@@ -84,7 +84,7 @@
         -0.8,
         0.4
       ],
-      "power": 5.1,
+      "power": 13.0,
       "size": 1.5,
       "colour": "accent1"
     },
@@ -182,7 +182,7 @@
         0.0,
         0.0
       ],
-      "power": 2.2,
+      "power": 3.0,
       "size": 2.0,
       "size_y": 0.4,
       "colour": "accent1"
@@ -199,7 +199,7 @@
         -0.15,
         0.0
       ],
-      "power": 6.0,
+      "power": 3.5,
       "size": 1.0,
       "size_y": 0.5,
       "colour": "accent2"
