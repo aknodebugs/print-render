@@ -73,7 +73,7 @@
         -0.3,
         1.2
       ],
-      "power": 9.0,
+      "power": 7.2,
       "size": 0.12,
       "colour": "#E8EAF5"
     },
@@ -84,7 +84,7 @@
         -0.8,
         0.4
       ],
-      "power": 7.5,
+      "power": 6.0,
       "size": 1.5,
       "colour": "accent1"
     },
@@ -96,7 +96,7 @@
         0.7,
         0.6
       ],
-      "power": 15.3,
+      "power": 12.24,
       "size": 0.1,
       "colour": "accent1",
       "size_y": 1.4
@@ -109,7 +109,7 @@
         0.5,
         0.5
       ],
-      "power": 13.5,
+      "power": 10.8,
       "size": 0.1,
       "colour": "accent2",
       "size_y": 1.4
@@ -122,7 +122,7 @@
         0.5,
         1.0
       ],
-      "power": 1.88,
+      "power": 1.5,
       "size": 0.06,
       "colour": "#DCE3FF",
       "size_y": 1.2
@@ -135,7 +135,7 @@
         -0.5,
         0.35
       ],
-      "power": 7.5,
+      "power": 6.0,
       "size": 0.5,
       "size_y": 0.8,
       "colour": "#F0E6FF"
@@ -163,7 +163,7 @@
         -0.9,
         0.8
       ],
-      "power": 2.25,
+      "power": 1.8,
       "size": 0.08,
       "size_y": 1.0,
       "colour": "#F4F2FF"
