@@ -96,8 +96,14 @@ class CustomViewPage(QWidget):
         self.b_render = QPushButton("Bild rendern (4K, fertig)")
         self.b_render.setObjectName("primary")
         self.b_render.setToolTip("Genau diese Ansicht sofort als fertiges Bild in den Ausgabeordner rendern")
-        self.b_render.clicked.connect(self._render_now)
+        self.b_render.clicked.connect(lambda: self._render_now())
         side.addWidget(self.b_render)
+        self.b_video = QPushButton("Video rendern (4K, ab dieser Ansicht)")
+        self.b_video.setObjectName("primary")
+        self.b_video.setToolTip("Kamerafahrt, die genau in dieser Perspektive beginnt, nach beiden Seiten "
+                                "schwenkt und dorthin zurückkehrt (dauert deutlich länger als ein Bild)")
+        self.b_video.clicked.connect(lambda: self._render_now(video=True))
+        side.addWidget(self.b_video)
         self.b_save = QPushButton("Ansicht am Auftrag speichern")
         self.b_save.clicked.connect(self._save)
         side.addWidget(self.b_save)
@@ -233,7 +239,7 @@ class CustomViewPage(QWidget):
         self.prog_text.hide()
 
     def _busy(self, on: bool):
-        for b in (self.b_poses, self.b_probe, self.b_save, self.b_render):
+        for b in (self.b_poses, self.b_probe, self.b_save, self.b_render, self.b_video):
             b.setEnabled(not on)
         if on:
             self.status.setText("Blender startet …")
@@ -301,21 +307,22 @@ class CustomViewPage(QWidget):
                                                      f"{'' if self.fmt_box.currentText() == '16:9' else '_9x16'}.png",
                                                      code))
 
-    def _render_now(self):
-        """Diese Ansicht als fertiges 4K-Bild: als eigener Auftrag mit Vorrang über die Warteschlange
-        (Fortschritt und Live-Bild auf der Übersicht), danach zur Übersicht springen."""
+    def _render_now(self, video: bool = False):
+        """Diese Ansicht als fertiges 4K-Bild oder als Kamerafahrt ab dieser Ansicht: als eigener Auftrag
+        mit Vorrang über die Warteschlange (Fortschritt und Live-Bild auf der Übersicht)."""
         j = self.job()
         if not j or not self.layout_box.currentData():
             self.status.setText("Erst Auftrag wählen und Lagen berechnen.")
             return
         import time as _t
-        name = "bild_" + _t.strftime("%Y%m%d_%H%M%S")
-        st = dict(j.settings, what="ansicht", custom_views=[self.current(name)], format=self.fmt_box.currentText(),
-                  quality="final")
+        name = ("video_" if video else "bild_") + _t.strftime("%Y%m%d_%H%M%S")
+        st = dict(j.settings, what="ansichtvideo" if video else "ansicht", custom_views=[self.current(name)],
+                  format=self.fmt_box.currentText(), quality="final")
         new = self.win.store.add(j.source, st)
-        new.message = "Bild aus „Eigene Ansicht“"
+        new.message = ("Video" if video else "Bild") + " aus „Eigene Ansicht“"
         self.win.runner.prioritize([new])
-        core.log(f"Bild rendern (eigene Ansicht): {j.name} -> {name} – über die Warteschlange, sofort")
+        core.log(f"{'Video' if video else 'Bild'} rendern (eigene Ansicht): {j.name} -> {name} – "
+                 f"über die Warteschlange, sofort")
         self.status.setText(f"{name} wird gerendert – Fortschritt auf der Übersicht.")
         self.win._refresh()
         self.win._goto(0)

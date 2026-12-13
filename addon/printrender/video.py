@@ -12,7 +12,8 @@ import time
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+import numpy as np
+from mathutils import Matrix, Vector
 
 from . import arrange as arr
 from . import blender_build as bb
@@ -102,6 +103,62 @@ def _set_video_output(sc, path: Path, fps: int):
     sc.render.filepath = str(path)
 
 
+def _render_animation(sc, cam, out_file: Path, n: int, fps: int, res, quality: str,
+                      samples: int | None, log) -> None:
+    """Die fertig animierte Szene als MP4 (oder Einzelbilder für die Studio-Vorschau) rendern."""
+    bb.configure_cycles(samples or VIDEO_QUALITY[quality]["samples"], VIDEO_QUALITY[quality]["noise"])
+    if quality == "preview":
+        _fast_preview(sc)
+    else:
+        _steady_video(sc)
+    sc.render.resolution_x, sc.render.resolution_y = res
+    sc.render.resolution_percentage = 100
+    sc.camera = cam
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    # erst unter Zwischennamen schreiben: ein abgebrochenes Video darf nicht als fertig gelten (--skip-existing)
+    part = out_file.with_name(out_file.stem + ".teil.mp4")
+    if part.exists():
+        part.unlink()
+    frames_dir = os.environ.get("PRINTRENDER_VIDEO_FRAMES")
+    if frames_dir:
+        # Vorschau fürs Studio: Einzelbilder statt MP4 – das Studio spielt sie schon während des Renderns ab
+        im = sc.render.image_settings
+        if hasattr(im, "media_type"):
+            im.media_type = "IMAGE"
+        im.file_format = "JPEG"
+        im.quality = 88
+        sc.render.fps = fps
+        Path(frames_dir).mkdir(parents=True, exist_ok=True)
+        sc.render.filepath = str(Path(frames_dir) / "f_")
+    else:
+        _set_video_output(sc, part, fps)
+    t = time.perf_counter()
+    from .progress import step
+    step(f"Video rendern: {out_file.name} ({n} Frames)")
+    log(f"Video {out_file.name}: {n} Frames, {res[0]}x{res[1]}, {sc.cycles.samples} Samples ...")
+    from . import live
+    target = live.enabled()
+    if target:
+        # kleinere Kacheln, damit die Vorschau jeden Frame Stück für Stück zeigt
+        sc.cycles.use_auto_tile = True
+        sc.cycles.tile_size = 512
+        with live.Live(target, out_file.name, sc.cycles.samples, sc.view_settings.exposure, res) as L:
+            L.frames = n
+
+            def _frame(scene, *_):
+                L.frame = scene.frame_current - scene.frame_start + 1
+            bpy.app.handlers.frame_change_pre.append(_frame)
+            try:
+                bpy.ops.render.render(animation=True)
+            finally:
+                bpy.app.handlers.frame_change_pre.remove(_frame)
+    else:
+        bpy.ops.render.render(animation=True)
+    if not frames_dir:
+        os.replace(part, out_file)
+    log(f"Video {out_file.name} fertig ({time.perf_counter() - t:.0f} s)")
+
+
 def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_file: Path,
                      seconds: float = 12.0, fps: int = 30, elevation: float = 18.0,
                      push_in: float = 0.0, start_azimuth: float = -35.0, arc_deg: float = 80.0,
@@ -129,8 +186,6 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     # Abstand: fest während des ganzen Videos (kein Zoom); je Video ein zufälliger Grundabstand
     # (reproduzierbar über den Dateinamen). Nur mit push_in > 0 fährt die Kamera heran.
     import zlib
-
-    import numpy as np
 
     from .scene import DISTANCES
     rnd = 1 + distance_var * np.random.default_rng(zlib.crc32(out_file.name.encode("utf-8"))).uniform(-1, 1)
@@ -192,57 +247,7 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
             kp.interpolation = "BEZIER"
             kp.handle_left_type = kp.handle_right_type = "AUTO_CLAMPED"
 
-    bb.configure_cycles(samples or VIDEO_QUALITY[quality]["samples"], VIDEO_QUALITY[quality]["noise"])
-    if quality == "preview":
-        _fast_preview(sc)
-    else:
-        _steady_video(sc)
-    sc.render.resolution_x, sc.render.resolution_y = res
-    sc.render.resolution_percentage = 100
-    sc.camera = cam
-    out_file.parent.mkdir(parents=True, exist_ok=True)
-    # erst unter Zwischennamen schreiben: ein abgebrochenes Video darf nicht als fertig gelten (--skip-existing)
-    part = out_file.with_name(out_file.stem + ".teil.mp4")
-    if part.exists():
-        part.unlink()
-    frames_dir = os.environ.get("PRINTRENDER_VIDEO_FRAMES")
-    if frames_dir:
-        # Vorschau fürs Studio: Einzelbilder statt MP4 – das Studio spielt sie schon während des Renderns ab
-        im = sc.render.image_settings
-        if hasattr(im, "media_type"):
-            im.media_type = "IMAGE"
-        im.file_format = "JPEG"
-        im.quality = 88
-        sc.render.fps = fps
-        Path(frames_dir).mkdir(parents=True, exist_ok=True)
-        sc.render.filepath = str(Path(frames_dir) / "f_")
-    else:
-        _set_video_output(sc, part, fps)
-    t = time.perf_counter()
-    from .progress import step
-    step(f"Video rendern: {out_file.name} ({n} Frames)")
-    log(f"Video {out_file.name}: {n} Frames, {res[0]}x{res[1]}, {sc.cycles.samples} Samples ...")
-    from . import live
-    target = live.enabled()
-    if target:
-        # kleinere Kacheln, damit die Vorschau jeden Frame Stück für Stück zeigt
-        sc.cycles.use_auto_tile = True
-        sc.cycles.tile_size = 512
-        with live.Live(target, out_file.name, sc.cycles.samples, sc.view_settings.exposure, res) as L:
-            L.frames = n
-
-            def _frame(scene, *_):
-                L.frame = scene.frame_current - scene.frame_start + 1
-            bpy.app.handlers.frame_change_pre.append(_frame)
-            try:
-                bpy.ops.render.render(animation=True)
-            finally:
-                bpy.app.handlers.frame_change_pre.remove(_frame)
-    else:
-        bpy.ops.render.render(animation=True)
-    if not frames_dir:
-        os.replace(part, out_file)
-    log(f"Video {out_file.name} fertig ({time.perf_counter() - t:.0f} s)")
+    _render_animation(sc, cam, out_file, n, fps, res, quality, samples, log)
 
     # aufräumen
     if hasattr(sc.render.image_settings, "media_type"):
@@ -270,3 +275,124 @@ def _fcurves(ob):
             for bag in getattr(strip, "channelbags", []):
                 out.extend(bag.fcurves)
     return out
+
+
+SWAY_DEG = 25.0      # Schwenk zu jeder Seite bei der Kamerafahrt aus einer eigenen Ansicht
+SWAY_MIN = 8.0       # mindestens so weit, auch wenn das Teil dabei an den Bildrand kommt
+
+
+def sway_limits(points: np.ndarray, target, cam_pos, cam_rot, lens_mm: float, aspect: float,
+                shift_y: float, sway: float) -> tuple[float, float]:
+    """Wie weit die Kamera je Seite schwenken darf (Grad), ohne dass das Teil weiter aus dem Bild
+    rutscht als im ersten Bild. Der Abstand bleibt fest (kein Zoom).
+    cam_rot: 3x3, Spalten = rechts, oben, hinten der Kamera."""
+    target, cam_pos, cam_rot = np.asarray(target), np.asarray(cam_pos), np.asarray(cam_rot)
+    tan_w = 18.0 / lens_mm if aspect >= 1 else 18.0 / lens_mm * aspect
+    tan_h = tan_w / aspect
+    sy = shift_y * 36.0 / lens_mm
+
+    def extent(deg):                      # Ausdehnung im Bild: links, rechts, unten, oben
+        a = math.radians(deg)
+        m = np.array(((math.cos(a), -math.sin(a), 0), (math.sin(a), math.cos(a), 0), (0, 0, 1)))
+        q = (points - (target + m @ (cam_pos - target))) @ (m @ cam_rot)
+        depth = np.maximum(-q[:, 2], 1e-6)
+        x, y = q[:, 0] / depth, q[:, 1] / depth - sy
+        return np.array((-x.min(), x.max(), -y.min(), y.max()))
+
+    bound = np.maximum(np.array((tan_w, tan_w, tan_h, tan_h)), extent(0.0)) * 1.005
+    out = []
+    for sign in (1.0, -1.0):
+        ok = 0.0
+        for deg in np.arange(1.0, sway + 0.5, 1.0):
+            if (extent(sign * deg) > bound).any():
+                break
+            ok = float(deg)
+        out.append(max(ok, min(SWAY_MIN, sway)))
+    return out[0], out[1]
+
+
+def sway_angle(t: float, right: float, left: float) -> float:
+    """Gleichmäßige Schwingung zwischen +right und -left, die bei t=0 und t=1 genau bei 0 ist."""
+    mid, amp = (right - left) / 2, (right + left) / 2
+    phase = math.asin(-mid / amp) if amp > 0 else 0.0
+    return mid + amp * math.sin(2 * math.pi * t + phase)
+
+
+def render_view_video(objs, mood: dict, cv: dict, fmt: str, quality: str, out_file: Path,
+                      seconds: float = 12.0, fps: int = 30, sway: float = SWAY_DEG,
+                      samples: int | None = None, log=print) -> Path | None:
+    """Kamerafahrt aus einer eigenen Ansicht: Bild 1 ist genau die gewählte Perspektive (wie das
+    Standbild), von dort schwenkt die Kamera zur einen Seite, zur anderen und zurück (nahtlose Schleife).
+    Reicht das Bild auf einer Seite nicht, schwenkt sie dort weniger weit.
+    Teil, Raum und Licht stehen still."""
+    from .custom import Yaw
+    from .moods import View
+    from .scene import aim_rig, pan_camera, set_dof, view_camera
+
+    sc = bpy.context.scene
+    parts = arr.prepare(objs)
+    if not arr.apply(cv["layout"], parts, log=log):
+        log(f"Anordnung '{cv['layout']}' passt nicht zu diesem Teil – kein Video")
+        return None
+    res = video_resolution(fmt, quality)
+    aspect = res[0] / res[1]
+    with Yaw(objs, cv["yaw"]):
+        visible = [o for o in objs if not o.hide_render]
+        lo, hi = bb.world_bbox(visible)
+        target = (lo + hi) / 2
+        rig = build_mood(mood, lo, hi, visible)
+        view = View(cv["name"], cv["name"], cv["azimuth"], cv["elevation"])
+        cam = view_camera(view, visible, lo, hi, mood["lens_mm"], aspect, None,
+                          mood.get("frame_margin", 1.2) * cv["zoom"], mood.get("frame_shift", 0.0))
+        aim_rig(rig, cam.location - target)
+        pan_camera(cam, target, cv.get("pan_x", 0.0), cv.get("pan_y", 0.0), aspect)
+        cam.data.shift_y = mood.get("frame_shift", 0.0) * res[1] / max(res)
+
+        # Schärfe muss im ganzen Schwenk reichen: kleinste nötige Öffnung an Start und Umkehrpunkten
+        start, rot = cam.location.copy(), cam.rotation_euler.copy()
+        stops = []
+        pts = []
+        for ob in visible:
+            if ob.type != "MESH" or not len(ob.data.vertices):
+                continue
+            co = np.empty(len(ob.data.vertices) * 3, np.float32)
+            ob.data.vertices.foreach_get("co", co)
+            co = co.reshape(-1, 3)[:: max(1, len(ob.data.vertices) // 20000)].astype(np.float64)
+            m = np.array(ob.matrix_world)
+            pts.append(co @ m[:3, :3].T + m[:3, 3])
+        axes = np.array(rot.to_matrix())
+        right, left = sway_limits(np.concatenate(pts), target, start, axes, cam.data.lens, aspect,
+                                  cam.data.shift_y, sway)
+        log(f"Schwenk: {right:.0f}° / {left:.0f}°")
+        for deg in (right, -left, 0.0):
+            m = Matrix.Rotation(math.radians(deg), 4, "Z")
+            cam.location = target + m @ (start - target)
+            set_dof(cam, lo, hi, mood, res[0])
+            stops.append(cam.data.dof.aperture_fstop)
+        cam.location, cam.rotation_euler = start, rot
+        if cam.data.dof.use_dof:
+            cam.data.dof.aperture_fstop = max(stops)
+
+        pivot = bpy.data.objects.new("orbit_pivot", None)
+        sc.collection.objects.link(pivot)
+        pivot.location = target
+        cam.parent = pivot
+        cam.matrix_parent_inverse = Matrix.Translation(-target)
+        n = max(2, round(seconds * fps))
+        sc.frame_start, sc.frame_end = 1, n
+        for k in range(n + 1):
+            pivot.rotation_euler = (0, 0, math.radians(sway_angle(k / n, right, left)))
+            pivot.keyframe_insert("rotation_euler", index=2, frame=k + 1)
+        sc.frame_set(1)
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        _render_animation(sc, cam, out_file, n, fps, res, quality, samples, log)
+
+        if hasattr(sc.render.image_settings, "media_type"):
+            sc.render.image_settings.media_type = "IMAGE"
+        sc.render.image_settings.file_format = "PNG"
+        sc.frame_set(1)
+        clear_rig(rig)
+        for ob in (cam, pivot):
+            bpy.data.objects.remove(ob, do_unlink=True)
+    arr.reset(parts)
+    return out_file

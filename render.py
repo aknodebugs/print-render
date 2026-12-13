@@ -93,6 +93,8 @@ def _args():
                     help="zufällige Abstandsänderung je Bild/Video in Prozent (0 = immer gleich)")
     ap.add_argument("--image-dir", default="", help="Bilder hierhin statt in den Ausgabeordner (Probebild)")
     ap.add_argument("--only-custom", action="store_true", help="nur die eigenen Ansichten rendern (kein Video)")
+    ap.add_argument("--custom-video", action="store_true",
+                    help="statt Bildern: je eigener Ansicht eine Kamerafahrt, die genau dort beginnt")
     ap.add_argument("--export-poses", default="", metavar="ORDNER",
                     help="statt zu rendern: alle Lagen als vereinfachte Netze für die Studio-Vorschau speichern")
     ap.add_argument("--samples", type=int, help="Samples (sonst je nach --quality)")
@@ -292,6 +294,18 @@ def _render_scene(a, name, root, stats, res) -> int:
             for q in _m.QUALITY.values():
                 q["long_edge"] = a.long_edge
             _v.VIDEO_QUALITY["final"]["long_edge"] = a.long_edge
+        if a.custom_video:
+            from printrender import video
+            for cv, fmt in [(c, f) for c in cviews for f in formats]:
+                suffix = "" if fmt == "16:9" else "_" + fmt.replace(":", "x")
+                vf = out / f"kamerafahrt_{cv['layout']}_{cv['name']}{suffix}.mp4"
+                if a.skip_existing and vf.exists():
+                    print(f"Video {vf.name} vorhanden, übersprungen")
+                    continue
+                video.render_view_video(objs, mood, cv, fmt, a.quality, vf, seconds=a.seconds,
+                                        fps=a.fps, samples=a.samples)
+            print(f"Video(s) in {time.perf_counter() - t2:.0f} s")
+            return 0
         if a.only_custom:
             layouts, views = [], []
         if a.video and not a.only_custom:

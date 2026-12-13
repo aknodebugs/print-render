@@ -440,7 +440,7 @@ class JobEditor(QFrame):
             j.settings["what"] = k
             if k in ("alles", "video"):
                 j.settings["video"] = True
-        if k == "ansicht" and not self._saved(j) and self.layout_box.currentData():
+        if k in ("ansicht", "ansichtvideo") and not self._saved(j) and self.layout_box.currentData():
             self._save_view()
         self._store()
         self._update_note()
@@ -455,10 +455,11 @@ class JobEditor(QFrame):
         txt = {"alles": "Alle Fotos und die Kamerafahrt (4K).",
                "bilder": "Alle Fotos, keine Kamerafahrt.",
                "video": "Nur die Kamerafahrt (4K), keine Fotos.",
-               "ansicht": "Ein Bild in 4K – genau so, wie in der Vorschau ausgerichtet."}[w]
+               "ansicht": "Ein Bild in 4K – genau so, wie in der Vorschau ausgerichtet.",
+               "ansichtvideo": "Kamerafahrt in 4K: beginnt genau in dieser Perspektive und schwenkt von dort."}[w]
         if has and w in ("alles", "bilder"):
             txt += " Die eingestellte Perspektive kommt als zusätzliches Bild dazu."
-        if w == "ansicht" and not has:
+        if w in ("ansicht", "ansichtvideo") and not has:
             txt += " Die Perspektive lässt sich einstellen, sobald die Vorschau da ist."
         if not self.quick and j.state in ("fertig", "abgebrochen", "fehler", "übersprungen"):
             txt += " Mit „Erneut“ wird der Auftrag mit diesen Einstellungen gerendert."
@@ -564,7 +565,7 @@ class JobEditor(QFrame):
         j = self.job
         if not j:
             return
-        if j.settings.get("what") == "ansicht" and not self._saved(j):
+        if j.settings.get("what") in ("ansicht", "ansichtvideo") and not self._saved(j):
             self._save_view()
         new = self.win.store.add(j.source, j.settings)
         if now:

@@ -535,7 +535,8 @@ class PowerGate:
 
 # --------------------------------------------------------------------------- Ausführung
 
-WHAT = {"alles": "Bilder + Video", "bilder": "Nur Bilder", "video": "Nur Video", "ansicht": "Nur diese Ansicht"}
+WHAT = {"alles": "Bilder + Video", "bilder": "Nur Bilder", "video": "Nur Video", "ansicht": "Nur diese Ansicht",
+        "ansichtvideo": "Video dieser Ansicht"}
 
 
 def desk_variants(mood: str) -> list[str]:
@@ -552,7 +553,7 @@ def desk_variants(mood: str) -> list[str]:
 def render_what(s: dict) -> str:
     """Was für einen Auftrag gerendert wird: alles | bilder | video | ansicht (nur eigene Ansicht(en))."""
     w = s.get("what")
-    if w == "ansicht" and not s.get("custom_views"):
+    if w in ("ansicht", "ansichtvideo") and not s.get("custom_views"):
         w = "bilder"                       # ohne gespeicherte Ansicht gäbe es nichts zu rendern
     if w in WHAT:
         return w
@@ -579,6 +580,8 @@ def render_command(cfg: dict, job: Job, source: str | None = None) -> list[str]:
         cmd += ["--video", "turntable"] + vlay
     elif what == "ansicht":
         cmd += ["--only-custom"]
+    elif what == "ansichtvideo":
+        cmd += ["--custom-video"]
     if s.get("filament"):
         cmd += ["--filament", s["filament"]]
     if s.get("layer_height"):
