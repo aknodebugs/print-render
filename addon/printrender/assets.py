@@ -19,6 +19,7 @@ TEXTURE_SIZE_M = {
     "wood_table_001": 1.5, "dark_wood": 2.0, "kitchen_wood": 0.6, "brown_leather": 0.4,
     "beige_wall_001": 3.0, "white_rough_plaster": 1.0, "painted_concrete": 2.0,
     "plywood": 0.5, "concrete_wall_006": 2.0,      # echte Scan-Grösse laut Poly Haven
+    "worn_asphalt": 2.0, "brown_mud_dry": 1.3, "concrete_floor_worn_001": 3.0,
 }
 
 # Faserrichtung der Holz-Scans im Mapping-Raum (x/y der Box-Projektion von oben; im Bild gedreht)
@@ -73,13 +74,16 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
                   grime: float = 0.0, micro: float = 1.0, dust: float = 0.0,
                   coat: float = 0.0, coat_roughness: float = 0.18, rough_range=(0.22, 0.62),
                   displace: float = 0.0, displace_fade=None, detail_fade=None,
-                  coat_detail: float = 0.0):
+                  coat_detail: float = 0.0, relief: float = 0.0, relief_top: float = 0.85,
+                  metallic: float = 0.0):
     """Material aus Scan-Texturen (Farbe, Rauheit, Normal), Projektion über Objektkoordinaten
     in echter Grösse. tint: lineare RGB-Multiplikation (z. B. Wand umfärben).
     antitile: zweite, gedrehte und verschobene Abtastung, per Rauschen eingeblendet -> keine sichtbare
     Kachelwiederholung bei kleinen Scans (Spiel-Look). grime: 0..1 Gebrauchsspuren (dunkle Flecken,
     angegriffene Stellen matter/glänzender, feine Kratzer) wie auf einer echten Werkbank.
     micro: prozedurale Mikrostruktur unter der Scan-Auflösung (Holzfasern/Poren, sonst feines Korn).
+    relief: Höhe des gescannten Reliefs (Displacement-Karte) in m als echte Geometrie; relief_top: Höhenwert
+    der Karte, der auf der Auflageebene liegt – das Teil liegt auf den höchsten Steinen auf, dazwischen ist Luft.
     Ein 4K-Scan hat 0,15-0,5 mm pro Pixel; bei Nahaufnahmen wird er sonst mehrfach vergrössert und
     wirkt neben dem scharfen Teil matschig, wie unscharf hineinkopiert."""
     d = ROOT / "textures" / tex_id
@@ -439,7 +443,11 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         wb.inputs["Distance"].default_value = 0.0005
         nt.links.new(wn.outputs["Fac"], wb.inputs["Height"])
         wave = wb.outputs["Normal"]
-    if displace > 0 and micro_h is not None:
+    b.inputs["Metallic"].default_value = metallic
+    hmap = next(iter(d.glob("disp.*")), None) if relief > 0 else None
+    if hmap is not None:
+        _displace(m, tex(hmap, False).outputs["Color"], relief, midlevel=relief_top, fade=displace_fade)
+    elif displace > 0 and micro_h is not None:
         # echtes Relief statt nur Schattierung: Poren, Fasern und Maserung werden Geometrie
         # (adaptive Unterteilung am Objekt, siehe decor.displaced_plane) und werfen eigene Mikroschatten
         # echtes Relief enger als die übrige Nahstruktur: dort ist die Fläche noch fein unterteilt
@@ -553,8 +561,11 @@ def _coat_detail(nt, b, tc, coat, rough, amount, wave, micro_h, pore, near):
         nt.links.new(nrm, b.inputs["Coat Normal"])
 
 
-def hdri_world(hdri_id: str, strength: float, rotation_deg: float = 0.0, tint=None):
-    """Welt-Beleuchtung aus HDRI: liefert natürliches Umgebungslicht und echte Spiegelungen."""
+def hdri_world(hdri_id: str, strength: float, rotation_deg: float = 0.0, tint=None, follow: bool = False,
+               saturation: float = 1.0):
+    """Welt-Beleuchtung aus HDRI: liefert natürliches Umgebungslicht und echte Spiegelungen.
+    follow: Umgebung dreht mit dem Rig mit (rotate_world) – Hintergrund und Sonnenstand bleiben bei jeder
+    Ansicht gleich, als würde das Teil gedreht und nicht der Fotograf."""
     f = ROOT / "hdris" / f"{hdri_id}.hdr"
     if not f.is_file():
         return None
@@ -569,9 +580,17 @@ def hdri_world(hdri_id: str, strength: float, rotation_deg: float = 0.0, tint=No
     tc = nt.nodes.new("ShaderNodeTexCoord")
     mp = nt.nodes.new("ShaderNodeMapping")
     mp.inputs["Rotation"].default_value = (0, 0, math.radians(rotation_deg))
+    if follow:
+        world["pr_follow"] = math.radians(rotation_deg)
+        mp.name = "pr_world_rot"
     nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
     nt.links.new(mp.outputs["Vector"], env.inputs["Vector"])
     out = env.outputs["Color"]
+    if saturation != 1.0:
+        hs = nt.nodes.new("ShaderNodeHueSaturation")
+        hs.inputs["Saturation"].default_value = saturation
+        nt.links.new(out, hs.inputs["Color"])
+        out = hs.outputs["Color"]
     if tint is not None:
         mix = nt.nodes.new("ShaderNodeMix")
         mix.data_type = "RGBA"
@@ -583,6 +602,14 @@ def hdri_world(hdri_id: str, strength: float, rotation_deg: float = 0.0, tint=No
     nt.links.new(out, bg.inputs["Color"])
     bg.inputs["Strength"].default_value = strength
     return world
+
+
+def rotate_world(rig_angle: float) -> None:
+    """Mitdrehende HDRI-Umgebung auf den Rig-Winkel (rad) stellen; ohne "follow" keine Wirkung."""
+    w = bpy.context.scene.world
+    if w is None or "pr_follow" not in w:
+        return
+    w.node_tree.nodes["pr_world_rot"].inputs["Rotation"].default_value[2] = w["pr_follow"] - rig_angle
 
 
 _MODEL_CACHE: dict[str, list] = {}

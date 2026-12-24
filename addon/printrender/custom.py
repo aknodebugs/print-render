@@ -132,7 +132,8 @@ def export_poses(objs, layouts: list[str], out_dir: Path, mood: dict, log=print)
     out_dir.mkdir(parents=True, exist_ok=True)
     parts = arr.prepare(objs)
     meta = {"lens_mm": mood["lens_mm"], "frame_margin": mood.get("frame_margin", 1.2),
-            "frame_shift": mood.get("frame_shift", 0.0), "layouts": []}
+            "frame_shift": mood.get("frame_shift", 0.0),
+            "real_camera": bool((mood.get("dof") or {}).get("real")), "layouts": []}
     for i, layout in enumerate(layouts):
         step(f"Lage {LAYOUT_LABELS.get(layout, layout)} berechnen (Physik)", 100 * i / max(len(layouts), 1))
         if not arr.apply(layout, parts, log=log):

@@ -52,3 +52,16 @@ def test_wavy_print_surface_still_stands():
     from scipy.spatial import ConvexHull
     R = stable_rest(pts, ConvexHull(pts).equations[:, :3])
     assert R[2, 2] > 0.99
+
+
+def test_tilted_facet_does_not_block_flat_pose():
+    """Flacher Sechskant-Puck: die erste Hüllfacette der welligen Unterseite ist 2,5° schräg. Er muss
+    trotzdem flach liegen bleiben und nicht hochkant auf einer Sechskantseite stehen."""
+    a = np.radians(np.arange(0, 360, 60))
+    ring = np.stack([np.cos(a), np.sin(a)], axis=1) * 0.04
+    pts = np.concatenate([np.column_stack([ring * k, np.full(6, z)]) for z in (0, 0.02) for k in (0.3, 0.7, 1.0)])
+    t = np.radians(2.5)
+    tilted = np.array([[np.sin(t), 0, -np.cos(t)], [-np.sin(t), 0, np.cos(t)]])
+    sides = np.stack([np.cos(a + np.pi / 6), np.sin(a + np.pi / 6), np.zeros(6)], axis=1)
+    R = stable_rest(pts, np.concatenate([tilted, sides]))
+    assert R[2, 2] > 0.999

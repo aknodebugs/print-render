@@ -95,6 +95,9 @@ def _args():
     ap.add_argument("--only-custom", action="store_true", help="nur die eigenen Ansichten rendern (kein Video)")
     ap.add_argument("--custom-video", action="store_true",
                     help="statt Bildern: je eigener Ansicht eine Kamerafahrt, die genau dort beginnt")
+    ap.add_argument("--shop-set", default=None, metavar="JSON",
+                    help="Shop-Fotosatz statt Einzelbildern: Szenen × Farbvarianten in gleicher Perspektive nach "
+                         "<Teil>/Shop (\"\" = Standard; siehe addon/printrender/shop.py). Erste eigene Ansicht = Perspektive")
     ap.add_argument("--export-poses", default="", metavar="ORDNER",
                     help="statt zu rendern: alle Lagen als vereinfachte Netze für die Studio-Vorschau speichern")
     ap.add_argument("--samples", type=int, help="Samples (sonst je nach --quality)")
@@ -254,6 +257,47 @@ def run_blender(a) -> int:
     return _render_scene(a, info.name, root, stats, res)
 
 
+def _render_shop(a) -> int:
+    """Shop-Fotosatz: je Farbvariante das Teil einmal aufbauen, dann alle Szenen fotografieren."""
+    from printrender import custom, shop
+    cfg = shop.parse(a.shop_set)
+    if str(a.input).lower().endswith("assembly.json"):
+        name = json.loads(Path(a.input).read_text(encoding="utf-8"))["name"]
+    else:
+        with open_project(a.input) as proj:
+            name = proj.info.name
+    out = Path(a.image_dir) if a.image_dir else Path(a.output) / name / "Shop"
+    cviews = custom.load(a.custom_views) if a.custom_views else []
+    todo = shop.shots(cfg, name, cviews)
+    print(f"Geplant: {len(todo)} Bilder")
+    if a.long_edge:
+        from printrender import moods as _m
+        for q in _m.QUALITY.values():
+            q["long_edge"] = a.long_edge
+    a._shop = {"cfg": cfg, "out": out, "todo": todo, "done": 0}
+    for i, v in enumerate(cfg["variants"]):
+        mine = [s for s in todo if s["variant"] == i]
+        if a.skip_existing and all(_shop_done(out, s) for s in mine):
+            for s in mine:
+                print(f"Bild {s['jpg']} vorhanden, übersprungen")
+            a._shop["done"] += len(mine)
+            continue
+        a._shop["mine"], a.filament = mine, v["filament"]
+        step(f"Farbe {v['name']} ({v['filament']}) aufbauen")
+        rc = run_blender(a)
+        if rc:
+            return rc
+    print(f"Shop-Fotos: {a._shop['done']} von {len(todo)} -> {out}")
+    return 0 if a._shop["done"] == len(todo) else 1
+
+
+def _shop_done(out, s) -> bool:
+    """JPEG da und mindestens so neu wie sein Original (Original-Ordner enthält die Filamentsorte)."""
+    jpg = out / s["jpg"]
+    pngs = list((out / s["dir"]).glob(f"*_{s['stem']}"))
+    return jpg.is_file() and bool(pngs) and all(jpg.stat().st_mtime >= p.stat().st_mtime for p in pngs)
+
+
 def _render_scene(a, name, root, stats, res) -> int:
     import bpy
 
@@ -268,6 +312,19 @@ def _render_scene(a, name, root, stats, res) -> int:
     objs = [o for o in bpy.data.objects if o.parent == root]
     lo, hi = bb.world_bbox(objs)
     print(f"Teilgrösse: {(hi.x - lo.x) * 1000:.1f} x {(hi.y - lo.y) * 1000:.1f} x {(hi.z - lo.z) * 1000:.1f} mm")
+
+    if getattr(a, "_shop", None) and not a.no_render:
+        from printrender import shop
+        sh = a._shop
+        bb.enable_gpu()
+
+        def progress(jpg, n=[0]):
+            step(f"Bild {sh['done'] + n[0] + 1} von {len(sh['todo'])} rendern: {jpg}",
+                 100 * (sh["done"] + n[0]) / max(len(sh["todo"]), 1))
+            n[0] += 1
+        sh["done"] += shop.render_variant(objs, sh["cfg"], sh["mine"], sh["out"], a.quality, a.samples,
+                                          progress=progress)
+        return 0
 
     if a.distances.strip().lower() == "all":
         a.distances = "nah,normal,weit"
@@ -483,7 +540,7 @@ def main() -> int:
         print("\n(Geometrie und Bilder: in Blender starten, siehe README.)")
         return 0
     try:
-        return run_blender(a)
+        return _render_shop(a) if a.shop_set is not None else run_blender(a)
     except (ThreeMFError, PresetError) as e:
         print("FEHLER:", e, file=sys.stderr)
         return 2

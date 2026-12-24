@@ -197,6 +197,68 @@ class RenderSettings(QWidget):
                 "extra": self.extra.text().strip()}
 
 
+class ShopSettings(QGroupBox):
+    """Shop-Fotosatz: welche Szenen, Farbvarianten und Formate (gilt für alle Aufträge „Shop-Fotos“)."""
+
+    def __init__(self):
+        super().__init__("Shop-Fotos (Produktbilder)")
+        from printrender import moods, shop
+        from studio.filament import FilamentPicker
+        self.shop = shop
+        f = QFormLayout(self)
+        hint = QLabel("Jedes Teil wird in allen gewählten Szenen und Farben fotografiert, wie mit einer Vollformat-Kamera "
+                      "(35–75 mm, f/2.8). Je Szene haben alle Farben dieselbe Perspektive. "
+                      "Starten: beim Auftrag „Shop-Fotos“ wählen. Die fertigen JPEGs liegen im Ordner „Shop“ des Teils.")
+        hint.setWordWrap(True)
+        hint.setObjectName("pagesub")
+        f.addRow(hint)
+        self.scenes = Checks({k: moods.load_mood(k)["label"].removeprefix("Shop: ") for k in shop.scenes()}, cols=2)
+        f.addRow("Szenen", self.scenes)
+        self.rows = []
+        for i in range(4):
+            w = QWidget()
+            h = QHBoxLayout(w)
+            h.setContentsMargins(0, 0, 0, 0)
+            on, name, fil = QCheckBox(), QLineEdit(), FilamentPicker()
+            name.setMaximumWidth(140)
+            name.setPlaceholderText("Name")
+            h.addWidget(on)
+            h.addWidget(name)
+            h.addWidget(fil, 1)
+            self.rows.append((on, name, fil))
+            f.addRow(f"Farbe {i + 1}", w)
+        self.formats = Checks({"1:1": "1:1 (Produktbild)", "4:5": "4:5 (Hochformat)", "16:9": "16:9 (Banner)",
+                               "9:16": "9:16 (Story)"}, cols=2)
+        f.addRow("Formate", self.formats)
+        self.extra = QCheckBox("weitere Ansichten auf Weiß (hinten, oben) für die erste Farbe")
+        f.addRow("", self.extra)
+
+    def load(self, s: dict):
+        s = {**self.shop.DEFAULT, **(s or {})}
+        self.scenes.set(",".join(s["scenes"]))
+        self.formats.set(s["format"])
+        self.extra.setChecked(bool(s["extra"]))
+        for i, (on, name, fil) in enumerate(self.rows):
+            v = s["variants"][i] if i < len(s["variants"]) else {}
+            on.setChecked(bool(v) and v.get("on", True))
+            name.setText(v.get("name", ""))
+            fil.set_value(v.get("filament", ""))
+
+    def value(self) -> dict:
+        scenes = [k for k, b in self.scenes.boxes.items() if b.isChecked()]
+        formats = [k for k, b in self.formats.boxes.items() if b.isChecked()]
+        return {"scenes": scenes, "format": ",".join(formats) or "1:1", "extra": self.extra.isChecked(),
+                "variants": [{"name": n.text().strip(), "filament": fil.value(), "on": on.isChecked()}
+                             for on, n, fil in self.rows if n.text().strip() and fil.value()]}
+
+    def problem(self) -> str:
+        try:
+            self.shop.parse(self.value())
+            return ""
+        except Exception as e:
+            return str(e)
+
+
 class DropOverlay(QWidget):
     """Erscheint beim Hineinziehen von Dateien: "Ansehen & ausrichten" (Übersicht, noch nicht in der
     Warteschlange), "Mit Vorrang" oder "Hinten anstellen". Strg gedrückt halten = immer mit Vorrang."""
@@ -591,6 +653,9 @@ class MainWindow(QMainWindow):
         self.settings = RenderSettings()
         self.settings.load(self.cfg["render"])
         v.addWidget(self.settings)
+        self.shop_settings = ShopSettings()
+        self.shop_settings.load(self.cfg.get("shop"))
+        v.addWidget(self.shop_settings)
         h = QHBoxLayout()
         save = QPushButton("Als Standard speichern")
         save.clicked.connect(self._save_render)
@@ -604,7 +669,12 @@ class MainWindow(QMainWindow):
         return w
 
     def _save_render(self):
+        bad = self.shop_settings.problem()
+        if bad:
+            self.status.setText(f"Nicht gespeichert – {bad}")
+            return
         self.cfg["render"] = self.settings.value()
+        self.cfg["shop"] = self.shop_settings.value()
         core.save_config(self.cfg)
         self.status.setText("Render-Einstellungen gespeichert")
 

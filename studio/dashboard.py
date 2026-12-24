@@ -463,7 +463,8 @@ class Dashboard(QWidget):
         self._jl_key, self._jl = key, None
         try:
             d = core.image_dir_for(self.win.cfg, job)        # nur der aktuelle Ordner, keine Archive (_alt)
-            best = max(((f.stat().st_mtime, f) for f in d.glob("*.png")), default=None) if d.is_dir() else None
+            best = max(((f.stat().st_mtime, f) for f in d.iterdir()
+                        if f.suffix in (".png", ".jpg")), default=None) if d.is_dir() else None
             if best:
                 self._jl = str(best[1])
         except OSError:
@@ -635,7 +636,7 @@ class Dashboard(QWidget):
             try:
                 for sub in d.iterdir():
                     if sub.is_dir() and sub.name != "slice" and "_alt" not in sub.name and not sub.name.startswith("alt_"):   # Archivordner (…_v1_alt) nicht zeigen
-                        for f in sub.glob("*.png"):
+                        for f in [*sub.glob("*.png"), *sub.glob("*.jpg")]:       # jpg: Shop-Fotos
                             if "_9x16" not in f.name and not f.name.lower().startswith(("sheet", "contact", "uebersicht", "overview")):
                                 found.append((f.stat().st_mtime, str(f)))
                         for f in sub.glob("*.mp4"):

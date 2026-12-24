@@ -307,6 +307,8 @@ SCAN_DESKS = {
     # schwarz gebeizte Massivholz-Tischplatte: Bretter, Bogenmaserung, Poren (1,5 m, 8K = 0,18 mm/px)
     "black_table": ("wood_table_001", (0.3, 0.3, 0.32), 1.2, 0),
     "workbench": ("plywood", (0.7, 0.66, 0.62), 1.1, 0),   # Multiplex-Werkbankplatte, benutzt
+    # gebrauchte Stahlplatte: Kratzer, Scheuerstellen und Glanzwechsel kommen aus dem Betonboden-Scan
+    "steel": ("concrete_floor_worn_001", (2.6, 2.55, 2.5), 0.62, 20),
 }
 
 
@@ -324,12 +326,17 @@ def _obj(name, me, parent, mat=None, smooth=False):
     return ob
 
 
-def displaced_plane(name, half: float, parent, mat, pixel: float = 1.0, cells: int = 96):
+def displaced_plane(name, half: float, parent, mat, pixel: float = 1.0, cells: int = 96,
+                    back: float | None = None):
     """Tischplatte als echtes Modell: Raster + adaptive Unterteilung (Cycles zerlegt die Fläche aus
     Kamerasicht bis auf ~1 Pixel). Das Material-Relief (Poren, Fasern, Prägung) wird dadurch
     Geometrie – wie die Druckrillen am Teil – statt nur Schattierung auf einer flachen Fläche."""
     bm = bmesh.new()
     bmesh.ops.create_grid(bm, x_segments=cells, y_segments=cells, size=half)
+    if back is not None:                     # Hinterkante (Werkbank): alles dahinter weg, letzte Reihe auf Mass
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y > back + 2 * half / cells], context="VERTS")
+        for v in bm.verts:
+            v.co.y = min(v.co.y, back)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
@@ -568,6 +575,8 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
                                     coat_roughness=cfg.get("coat_roughness", 0.18),
                                     coat_detail=cfg.get("coat_detail", 1.0),
                                     size_m=_scan_size(scan[0], cfg, radius),
+                                    metallic=0.9 if kind == "steel" else 0.0,
+                                    bump=cfg.get("bump", 1.0),
                                     rough_range=tuple(cfg.get("rough_range", (0.22, 0.62))),
                                     displace=cfg.get("displace_m", 0.0),
                                     displace_fade=(radius * 2.5 + 0.03, radius * 6.0 + 0.12),
@@ -576,7 +585,11 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
         desk = laminate_material(kind, fade=(radius * 2.5 + 0.03, radius * 6.0 + 0.12))
     desk = desk or wood_material(kind)
     s = 3.0                                          # halbe Plattengrösse (m), auch für die Wand
-    ob = displaced_plane("desk", s, rig, desk, pixel=cfg.get("dice_px", 2.0))
+    depth = cfg.get("desk_depth")                    # Tiefe hinter dem Teil (m): Werkbank mit Hinterkante
+    back = None if depth is None else depth + radius
+    ob = displaced_plane("desk", s, rig, desk, pixel=cfg.get("dice_px", 2.0), back=back)
+    if back is not None:
+        _box("desk_edge", (2 * s, 0.02, 0.045), (0, back - 0.0101, -mat_t - 0.0235), rig, desk, bevel=0.002)
     ob.location = (0, 0, -mat_t)
     ob["pr_desk"] = True
     # Schreibtischunterlage (Filz/Leder) unter dem Teil
@@ -589,8 +602,11 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
             felt = None
         felt = felt or _cloth("desk_mat", resolve_colour(mat_cfg if mat_cfg != "leather" else "#5E4433"))
         _box("desk_mat", (mw, md, mat_t), (0, md * 0.12, -mat_t / 2), rig, felt, bevel=0.0012)
-    # Wand
+    # Wand (null = offener Raum, die HDRI-Umgebung ist der Hintergrund)
     wall_y = cfg.get("wall_distance", 0.55) + radius
+    if cfg.get("wall", "") is None:
+        _decor(rig, cfg, radius, resolve_colour, wall_y)
+        return wall_y
     wall_lin = resolve_colour(cfg.get("wall", "#D9D4CC"))
     # glatt gestrichene Wand (Scan), mit der Wandfarbe eingefärbt (Albedo des Scans ~0,75)
     wm = assets.scan_material(cfg.get("wall_texture", "beige_wall_001"), "wall",
@@ -600,7 +616,84 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
     me.from_pydata([(-s, 0, -mat_t), (s, 0, -mat_t), (s, 0, 2.0), (-s, 0, 2.0)], [], [(0, 1, 2, 3)])
     w = _obj("wall", me, rig, wm)
     w.location = (0, wall_y, 0)
+    _decor(rig, cfg, radius, resolve_colour, wall_y)
+    return wall_y
 
+
+def build_ground(rig, cfg: dict, radius: float, resolve_colour):
+    """Boden im Freien oder in der Halle: Scan mit echtem Relief rund ums Teil, flach bis zum Horizont;
+    dahinter die HDRI-Umgebung. Das Teil liegt auf den höchsten Steinen auf (relief_top)."""
+    from . import assets
+    tex = cfg.get("ground", "worn_asphalt")
+    fade = (max(0.5, radius * 5.0), max(1.1, radius * 10.0))
+    m = assets.scan_material(tex, f"ground_{tex}", tint=tuple(cfg["tint"]) if cfg.get("tint") else None,
+                             roughness_scale=cfg.get("roughness_scale", 1.0), bump=cfg.get("bump", 1.0),
+                             rotate_deg=cfg.get("rotate_deg", 0.0), antitile=cfg.get("antitile", True),
+                             grime=cfg.get("grime", 0.0), dust=cfg.get("dust", 0.0), micro=cfg.get("micro", 0.6),
+                             size_m=cfg.get("size_m"), relief=cfg.get("relief_m", 0.004),
+                             relief_top=cfg.get("relief_top", 0.85), displace_fade=fade)
+    m = m or _textured(f"ground_{tex}", resolve_colour(cfg.get("colour", "#3A3A3C")), 0.9, 900.0, 0.6)
+    if cfg.get("horizon", True):
+        _fade_to_environment(m, *(cfg["horizon"] if isinstance(cfg.get("horizon"), list) else (4.0, 9.0)))
+    inner, outer = max(1.4, radius * 12.0), 80.0
+    ob = displaced_plane("ground", inner, rig, m, pixel=cfg.get("dice_px", 1.5), cells=64)
+    ob["pr_desk"] = True
+    a, b = inner, outer
+    v = [(-b, -b, 0), (b, -b, 0), (b, b, 0), (-b, b, 0), (-a, -a, 0), (a, -a, 0), (a, a, 0), (-a, a, 0)]
+    me = bpy.data.meshes.new("ground_far")
+    me.from_pydata(v, [], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+    _obj("ground_far", me, rig, m)
+    _decor(rig, cfg, radius, resolve_colour, outer)
+
+
+def _fade_to_environment(m, low: float, high: float) -> None:
+    """Boden flach zum Horizont hin weich in den fotografierten Boden der HDRI-Umgebung überblenden.
+    Sonst endet er als harte Kante vor Bäumen und Häusern, deren Fuss er verdeckt. low/high: Blickwinkel
+    unter dem Horizont (Grad), unter low nur Umgebung, über high nur Scan. Nur für Kamerastrahlen –
+    Licht und Schatten sehen weiter einen geschlossenen Boden."""
+    nt = m.node_tree
+    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+    surf = out.inputs["Surface"].links[0].from_socket
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(geo.outputs["Incoming"], sep.inputs[0])
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.interpolation_type = "SMOOTHSTEP"
+    mr.inputs["From Min"].default_value = math.sin(math.radians(low))
+    mr.inputs["From Max"].default_value = math.sin(math.radians(high))
+    nt.links.new(sep.outputs["Z"], mr.inputs["Value"])
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    inv = nt.nodes.new("ShaderNodeMath")                 # kein Kamerastrahl -> immer deckend
+    inv.operation = "SUBTRACT"
+    inv.inputs[0].default_value = 1.0
+    nt.links.new(lp.outputs["Is Camera Ray"], inv.inputs[1])
+    mx = nt.nodes.new("ShaderNodeMath")
+    mx.operation = "MAXIMUM"
+    nt.links.new(mr.outputs["Result"], mx.inputs[0])
+    nt.links.new(inv.outputs[0], mx.inputs[1])
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(mx.outputs[0], mix.inputs[0])
+    nt.links.new(tr.outputs[0], mix.inputs[1])
+    nt.links.new(surf, mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs["Surface"])
+
+
+def build_white(rig, radius: float):
+    """Freisteller: unsichtbarer Boden, der nur den Schatten des Teils aufnimmt. Der Hintergrund bleibt
+    transparent und wird beim Speichern reines Weiss (post.white) – wie auf einem Leuchttisch."""
+    s = max(3.0, radius * 40.0)
+    me = bpy.data.meshes.new("white_floor")
+    me.from_pydata([(-s, -s, 0), (s, -s, 0), (s, s, 0), (-s, s, 0)], [], [(0, 1, 2, 3)])
+    ob = _obj("white_floor", me, rig, _mat("white_floor", (0.85, 0.85, 0.85), 0.6))
+    ob.is_shadow_catcher = True
+    ob["pr_desk"] = True
+    bpy.context.scene.render.film_transparent = True
+    return ob
+
+
+def _decor(rig, cfg: dict, radius: float, resolve_colour, wall_y: float):
+    from . import assets
     builders = {"plant": plant, "books": books, "mug": mug, "monitor": monitor}
     for item in cfg.get("decor", []):
         kind = item["type"]
@@ -628,4 +721,3 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
         if kind == "books" and "colours" in kw:
             kw["colours"] = tuple(kw["colours"])
         builders[kind](rig, x, y, rot, **kw)
-    return wall_y

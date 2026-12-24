@@ -1,0 +1,66 @@
+{
+  "label": "Shop: Beton, Sonne (draußen, PV)",
+  "notes": "Heller Betonboden im Freien bei Sonne mit Wolken, klare Schatten. Passt zu Technik für draußen (PV, Halterungen).",
+  "lens_mm": 50,
+  "exposure": 0.3,
+  "look": "AgX - Medium High Contrast",
+  "dof": {
+    "real": true,
+    "fstop": 2.8
+  },
+  "world": {
+    "hdri": "rural_asphalt_road",
+    "strength": 0.95,
+    "rotation": 119,
+    "follow": true
+  },
+  "lights": [],
+  "environment": {
+    "type": "ground",
+    "ground": "concrete_floor_worn_001",
+    "relief_m": 0.003,
+    "relief_top": 0.52,
+    "tint": [
+      1.9,
+      1.92,
+      1.95
+    ],
+    "micro": 0.25,
+    "horizon": [
+      6,
+      8.5
+    ],
+    "size_m": 1.5
+  },
+  "frame_margin": 1.75,
+  "frame_shift": 0.0,
+  "variation": {
+    "enabled": false
+  },
+  "shop": {
+    "slug": "draussen",
+    "view": "hero",
+    "extra": [],
+    "azimuth": 28,
+    "elevation": 11
+  },
+  "exposure_adapt": 0.9,
+  "framing": {
+    "roll": 0.5,
+    "offset": [
+      0.04,
+      -0.09
+    ]
+  },
+  "camera": {
+    "vignette": 0.4,
+    "grain": 0.012,
+    "dispersion": 0
+  },
+  "post": {
+    "bloom": 0.1,
+    "grain": 0.011,
+    "aberration_px": 0.8,
+    "sharpen": 0.6
+  }
+}

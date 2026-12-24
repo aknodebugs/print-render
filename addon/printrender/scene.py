@@ -88,9 +88,18 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
     col = lambda c: _lin(c, mood)  # noqa: E731
 
     env = mood.get("environment") or {"type": "cyclorama"}
-    if env.get("type", "cyclorama") == "cyclorama":
+    sc.render.film_transparent = False
+    kind = env.get("type", "cyclorama")
+    if kind == "cyclorama":
         bd = _cyclorama(size, env)
         bd.parent = rig
+        bd["pr_desk"] = True
+    elif kind == "ground":
+        from .decor import build_ground
+        build_ground(rig, env, radius, col)
+    elif kind == "white":
+        from .decor import build_white
+        build_white(rig, radius)
     else:
         from .decor import build_desk
         build_desk(rig, env, radius, col)
@@ -117,6 +126,12 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
                 for co in no_desk.collection_objects:
                     co.light_linking.link_state = "EXCLUDE"
             ob.light_linking.receiver_collection = no_desk
+        elif l.get("desk") == "only" and desk_ob is not None:      # nur Untergrund (Verlauf im Hintergrund)
+            if only_desk is None:
+                only_desk = bpy.data.collections.new("pr_only_desk")
+                only_desk.objects.link(desk_ob)
+            ob.light_linking.receiver_collection = only_desk
+            ob.visible_glossy = False
         elif l.get("desk") == "diffuse" and desk_ob is not None:
             # Tisch bekommt Licht und Schatten, aber keinen Spiegelreflex der Lampe im Lack:
             # Zwilling nur für den Tisch ohne Glanz-Strahlen, das Original lässt den Tisch aus.
@@ -141,6 +156,11 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
     # an jeder Schicht eine feine Glanzlinie – so liest man im Foto die FDM-Struktur, ohne den Raum
     # heller zu machen.
     pl = mood.get("part_lights") or []
+    lum = max((o.material_slots[0].material.get("pr_lum", 0.0) for o in objs or []
+               if o.material_slots and o.material_slots[0].material), default=0.0)
+    if pl and mood.get("part_light_adapt"):
+        # helle Farben (Orange, Weiss) brauchen weniger Teillicht als Schwarz, sonst brennen die Kanten aus
+        pl = [dict(l, power=l["power"] / (1.0 + 12.0 * lum)) for l in pl]
     if pl and objs:
         recv = bpy.data.collections.new("pr_part_receivers")
         for o in objs:
@@ -185,7 +205,8 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
         from . import assets
         tint = col(wcfg["tint"]) if wcfg.get("tint") else None
         world = assets.hdri_world(wcfg["hdri"], wcfg.get("strength", 0.5) * gain,
-                                  wcfg.get("rotation", 0.0), tint)
+                                  wcfg.get("rotation", 0.0), tint, wcfg.get("follow", False),
+                                  wcfg.get("saturation", 1.0))
     if world is None:
         world = sc.world or bpy.data.worlds.new("mood")
         sc.world = world
@@ -195,14 +216,16 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
         bg.inputs["Strength"].default_value = wcfg.get("strength", 0.2)
 
     bb.POST = mood.get("post")
-    sc.view_settings.view_transform = "AgX"
+    sc.view_settings.look = "None"
+    sc.view_settings.view_transform = mood.get("view_transform", "AgX")
     look = mood.get("look")
     if look:
         try:
             sc.view_settings.look = look
         except TypeError:
             print(f"Hinweis: Look '{look}' gibt es in dieser Blender-Version nicht.")
-    sc.view_settings.exposure = mood.get("exposure", 0.0)
+    # exposure_adapt: auf das Teil belichten wie ein Fotograf – helle Farben knapper, sonst wird Orange zu Rosa
+    sc.view_settings.exposure = mood.get("exposure", 0.0) - mood.get("exposure_adapt", 0.0) * math.sqrt(lum)
     from . import camera_look
     camera_look.apply(mood)
     return rig
@@ -225,6 +248,8 @@ def aim_rig(rig, camera_dir: Vector, room_deg: float = 0.0):
     base = math.atan2(v.x, -v.y) if v.length > 1e-6 else 0.0
     room = math.radians(room_deg)
     rig.rotation_euler = Euler((0, 0, base + room))
+    from . import assets
+    assets.rotate_world(base + room)
     comp = Matrix.Rotation(-room, 4, "Z")
     for ob in rig.children:
         if ob.type == "LIGHT" and ob.name.startswith(("light_", "partlight_")):
@@ -241,7 +266,7 @@ def _corners(lo: Vector, hi: Vector):
 
 
 def fit_camera(name: str, lo: Vector, hi: Vector, direction: Vector, lens_mm: float,
-               aspect: float, margin: float = 1.2, shift: float = 0.0) -> bpy.types.Object:
+               aspect: float, margin: float = 1.2, shift: float = 0.0, sensor: float = 36.0) -> bpy.types.Object:
     """Kamera aus `direction` so weit weg, dass alle 8 Box-Ecken mit Rand ins Bild passen.
     shift: spätere Objektivverschiebung nach oben (Anteil der Bildhöhe, frame_shift) – das Bildfenster
     liegt dann höher, unten ist weniger Platz; das wird hier eingerechnet (sonst wird das Teil bei
@@ -251,7 +276,6 @@ def fit_camera(name: str, lo: Vector, hi: Vector, direction: Vector, lens_mm: fl
     up_ref = Vector((0, 0, 1)) if abs(fwd.z) < 0.99 else Vector((0, 1, 0))
     right = fwd.cross(up_ref).normalized()
     up = right.cross(fwd).normalized()
-    sensor = 36.0
     tan_w = sensor / 2 / lens_mm if aspect >= 1 else sensor / 2 / lens_mm * aspect
     tan_h = tan_w / aspect
     dist = 0.0
@@ -262,17 +286,71 @@ def fit_camera(name: str, lo: Vector, hi: Vector, direction: Vector, lens_mm: fl
         dist = max(dist, z + abs(x) * margin / tan_w, z + abs(y) * margin / th)
     cam = bb.add_camera(name, target - fwd * dist, target, lens_mm)
     cam.data.sensor_fit = "HORIZONTAL" if aspect >= 1 else "VERTICAL"
+    cam.data.sensor_width = sensor
     if aspect < 1:
         cam.data.sensor_height = sensor
     return cam
 
 
-def pan_camera(cam, target: Vector, pan_x: float, pan_y: float, aspect: float, lens_mm: float | None = None):
+MIN_FOCUS_M = 0.35       # Naheinstellgrenze eines 28–75-mm-Zooms: kleinere Teile werden aus dem Bild ausgeschnitten
+
+
+def mesh_points(objs, limit: int = 20000) -> np.ndarray:
+    """Weltkoordinaten der Teile (ausgedünnt), n x 3."""
+    out = []
+    for o in objs:
+        n = len(o.data.vertices)
+        co = np.empty(n * 3, np.float32)
+        o.data.vertices.foreach_get("co", co)
+        m = np.array(o.matrix_world)
+        out.append(co.reshape(-1, 3)[:: max(1, n // limit)] @ m[:3, :3].T + m[:3, 3])
+    return np.concatenate(out)
+
+
+def frame_real(cam, objs, target: Vector, aspect: float, margin: float) -> None:
+    """Bildausschnitt am echten Umriss des Teils statt am Hüllquader (sonst wirken schräg gesehene Teile zu
+    klein). Näher als die Naheinstellgrenze geht nicht: dann bleibt der Abstand und das Bild wird beschnitten."""
+    back = (cam.location - target).normalized()
+    up_ref = Vector((0, 0, 1)) if abs(back.z) < 0.99 else Vector((0, 1, 0))
+    right = (-back).cross(up_ref).normalized()
+    up = right.cross(-back).normalized()
+    p = mesh_points(objs) - np.array(target)
+    x, y, z = np.abs(p @ np.array(right)), np.abs(p @ np.array(up)), p @ np.array(back)
+    tan_w = cam.data.sensor_width / 2 / cam.data.lens * min(1.0, aspect)
+    tan_h = tan_w / aspect
+    dist = float(max((z + x * margin / tan_w).max(), (z + y * margin / tan_h).max()))
+    if dist < MIN_FOCUS_M:
+        crop = float(max((x * margin / (MIN_FOCUS_M - z)).max() / tan_w, (y * margin / (MIN_FOCUS_M - z)).max() / tan_h))
+        dist = MIN_FOCUS_M
+        cam.data.sensor_width *= crop
+        cam.data.sensor_height = cam.data.sensor_width
+    cam.location = target + back * dist
+
+
+def film_mm(mood: dict, aspect: float) -> float:
+    """Lange Bildkante auf dem Sensor (mm). Echte Kamera (dof.real): Vollformat 36 x 24 mm, quadratische und
+    4:5-Bilder sind ein Zuschnitt daraus (24 bzw. 30 mm) – sonst wäre es ein 36 x 36-mm-Mittelformat."""
+    if not (mood.get("dof") or {}).get("real"):
+        return 36.0
+    return min(36.0, 24.0 * max(aspect, 1.0 / aspect))
+
+
+def handheld(cam, target: Vector, mood: dict, aspect: float) -> None:
+    """Bildaufbau aus der Hand: Teil nicht exakt mittig, Horizont minimal schief. mood["framing"]:
+    {"offset": [x, y] in Bildbreiten/-höhen, "roll": Grad}"""
+    fr = mood.get("framing") or {}
+    x, y = fr.get("offset", (0.0, 0.0))
+    pan_camera(cam, target, -x, -y, aspect, sensor=cam.data.sensor_width)
+    if fr.get("roll"):
+        cam.rotation_euler = (cam.rotation_euler.to_matrix() @ Matrix.Rotation(math.radians(fr["roll"]), 3, "Z")).to_euler()
+
+
+def pan_camera(cam, target: Vector, pan_x: float, pan_y: float, aspect: float, lens_mm: float | None = None,
+               sensor: float = 36.0):
     """Kamera in der Bildebene verschieben: pan_x/pan_y in Bildbreiten/-höhen auf Höhe von `target`."""
     if not (pan_x or pan_y):
         return
     lens = lens_mm or cam.data.lens
-    sensor = 36.0
     tan_w = sensor / 2 / lens if aspect >= 1 else sensor / 2 / lens * aspect
     tan_h = tan_w / aspect
     # Achsen wie fit_camera aus der Blickrichtung (matrix_world ist direkt nach dem Anlegen noch nicht aktuell)
@@ -284,16 +362,30 @@ def pan_camera(cam, target: Vector, pan_x: float, pan_y: float, aspect: float, l
     cam.location = cam.location + right * (pan_x * 2 * dist * tan_w) + up * (pan_y * 2 * dist * tan_h)
 
 
-def view_camera(view: View, objs, lo, hi, lens_mm, aspect, seam_target=None, margin=1.2, shift=0.0):
+def view_camera(view: View, objs, lo, hi, lens_mm, aspect, seam_target=None, margin=1.2, shift=0.0,
+                sensor: float = 36.0):
     if view.kind == "detail":
         return bb.closeup_camera(objs, lo, hi, field_mm=14.0)
     if view.kind == "seam":
         return seam_target() if seam_target else None
     d = Vector(view_direction(view.azimuth, view.elevation))
-    return fit_camera(f"cam_{view.key}", lo, hi, d, lens_mm, aspect, margin, shift)
+    return fit_camera(f"cam_{view.key}", lo, hi, d, lens_mm, aspect, margin, shift, sensor)
 
 
-def set_dof(cam, lo: Vector, hi: Vector, mood: dict, res_x: int, enabled=True, extra_stops: float = 0.0):
+def _real_dof(cam, objs, dof: dict) -> None:
+    """Echte Kamera: feste Blende, Fokus auf der vorderen Kante des Teils (dort setzt der Autofokus an) –
+    was dahinter liegt, wird unscharf, so wie es die Optik vorgibt."""
+    axis = np.array(cam.rotation_euler.to_matrix() @ Vector((0, 0, -1)))
+    z = (mesh_points(objs) - np.array(cam.location)) @ axis
+    near, far = np.percentile(z, 0.5), z.max()
+    d = cam.data.dof
+    d.focus_distance = float(near + dof.get("focus", 0.12) * (far - near))
+    d.aperture_fstop = float(dof["fstop"])
+    d.aperture_blades = 9
+    print(f"Kamera Vollformat {cam.data.lens:.0f} mm, f/{d.aperture_fstop:.1f}, Fokus {d.focus_distance * 100:.1f} cm")
+
+
+def set_dof(cam, lo: Vector, hi: Vector, mood: dict, res_x: int, enabled=True, extra_stops: float = 0.0, objs=None):
     """Schärfentiefe wie beim Produktfotografen: Fokus knapp vor der Teilmitte, Blende so weit
     geschlossen, dass das ganze Teil scharf ist (Unschärfekreis <= max_blur_px an Vorder- und
     Hinterkante, Standard 1 px: das Teil ist knackscharf), aber nicht weiter als nötig – der Hintergrund bleibt weich.
@@ -301,6 +393,9 @@ def set_dof(cam, lo: Vector, hi: Vector, mood: dict, res_x: int, enabled=True, e
     dof = mood.get("dof")
     cam.data.dof.use_dof = bool(dof) and enabled
     if not cam.data.dof.use_dof:
+        return
+    if dof.get("real") and objs:
+        _real_dof(cam, objs, dof)
         return
     target = (lo + hi) / 2
     view = (target - cam.location).normalized()
@@ -467,15 +562,19 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                     margin *= DISTANCES[level] * (1 + distance_var * rd.uniform(-1, 1))
                     margin = max(margin, 1.06)
                 cam = view_camera(v_view, visible, lo, hi, lens, aspect, seam_fn, margin,
-                                  mood.get("frame_shift", 0.0) if view.kind == "full" else 0.0)
+                                  mood.get("frame_shift", 0.0) if view.kind == "full" else 0.0, film_mm(mood, aspect))
                 if cam is None:
                     continue
+                if full and (mood.get("dof") or {}).get("real"):
+                    frame_real(cam, visible, target, aspect, mood.get("frame_margin", 1.2) * DISTANCES[level])
                 aim_rig(rig, Matrix.Rotation(math.radians(var["light_deg"]), 3, "Z") @ (cam.location - target),
                         var["room_deg"] if full else 0.0)
+                if full:
+                    handheld(cam, target, mood, aspect)
                 vs = bpy.context.scene.view_settings
                 base_ev = vs.exposure
                 vs.exposure = base_ev + var["exposure_ev"]
-                set_dof(cam, lo, hi, mood, res[0], enabled=view.kind == "full", extra_stops=var["fstop"])
+                set_dof(cam, lo, hi, mood, res[0], enabled=view.kind == "full", extra_stops=var["fstop"], objs=visible)
                 lights_saved = vary_lights(rig, var)
                 if view.kind == "full":
                     # Objektivverschiebung: Teil tiefer im Bild, mehr Hintergrund/Deko sichtbar
@@ -519,12 +618,14 @@ def render_views(objs, mood: dict, layouts: list[str], views: list[View], format
                         continue
                     v = View(cv["name"], cv["name"], cv["azimuth"], cv["elevation"])
                     cam = view_camera(v, vis2, lo2, hi2, mood["lens_mm"], res[0] / res[1], None,
-                                      mood.get("frame_margin", 1.2) * cv["zoom"], mood.get("frame_shift", 0.0))
+                                      mood.get("frame_margin", 1.2) * cv["zoom"], mood.get("frame_shift", 0.0),
+                                      film_mm(mood, res[0] / res[1]))
                     aim_rig(rig, cam.location - target2)
                     # Ausschnitt wie in der Studio-Vorschau: Kamera parallel zur Bildebene verschieben
                     # (pan in Bildbreiten/-höhen, gemessen in der Ebene der Teilmitte)
-                    pan_camera(cam, target2, cv.get("pan_x", 0.0), cv.get("pan_y", 0.0), res[0] / res[1])
-                    set_dof(cam, lo2, hi2, mood, res[0])
+                    pan_camera(cam, target2, cv.get("pan_x", 0.0), cv.get("pan_y", 0.0), res[0] / res[1],
+                               sensor=film_mm(mood, res[0] / res[1]))
+                    set_dof(cam, lo2, hi2, mood, res[0], objs=vis2)
                     cam.data.shift_y = mood.get("frame_shift", 0.0) * res[1] / max(res)
                     t = time.perf_counter()
                     step(f"Bild {n_done} von {n_plan} rendern: {f.name} (eigene Ansicht)",

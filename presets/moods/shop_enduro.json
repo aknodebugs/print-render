@@ -1,0 +1,67 @@
+{
+  "label": "Shop: Waldboden (Enduro)",
+  "notes": "Trockener Waldweg mit Steinchen, Kiefernwald im Nebel, weiches bedecktes Licht.",
+  "lens_mm": 35,
+  "exposure": 0.6,
+  "look": "AgX - High Contrast",
+  "dof": {
+    "real": true,
+    "fstop": 2.8
+  },
+  "world": {
+    "hdri": "misty_pines",
+    "strength": 0.75,
+    "rotation": -210,
+    "follow": true,
+    "saturation": 0.9
+  },
+  "lights": [],
+  "environment": {
+    "type": "ground",
+    "ground": "brown_mud_dry",
+    "relief_m": 0.012,
+    "relief_top": 0.8,
+    "micro": 0.6,
+    "horizon": [
+      4,
+      10
+    ],
+    "tint": [
+      0.4,
+      0.36,
+      0.34
+    ],
+    "roughness_scale": 1.3
+  },
+  "frame_margin": 1.7,
+  "frame_shift": 0.0,
+  "variation": {
+    "enabled": false
+  },
+  "shop": {
+    "slug": "enduro",
+    "view": "hero",
+    "extra": [],
+    "azimuth": -37,
+    "elevation": 12
+  },
+  "exposure_adapt": 1.4,
+  "framing": {
+    "roll": -0.9,
+    "offset": [
+      -0.04,
+      -0.09
+    ]
+  },
+  "camera": {
+    "vignette": 0.4,
+    "grain": 0.012,
+    "dispersion": 0
+  },
+  "post": {
+    "bloom": 0.1,
+    "grain": 0.011,
+    "aberration_px": 0.8,
+    "sharpen": 0.6
+  }
+}

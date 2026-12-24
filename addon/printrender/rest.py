@@ -75,11 +75,11 @@ def stable_rest(pts: np.ndarray, normals: np.ndarray, com: np.ndarray | None = N
     best, best_key = np.eye(3), None
     fb, fb_tip = None, -1.0          # Rückfall: sicherste Lage, falls keine min_tip_deg schafft
     seen = []
-    for n in normals:
+    # Ausgangslage immer zuerst prüfen: die Hülle einer welligen Unterseite hat evtl. nur schräge Facetten
+    for n in [np.array([0.0, 0.0, -1.0]), *normals]:
         n = n / np.linalg.norm(n)
-        if any(np.dot(n, m) > 0.9985 for m in seen):
+        if any(np.dot(n, m) > 0.9998 for m in seen):
             continue
-        seen.append(n)
         R = _rot_to(n)
         q = pts @ R.T
         zmin = q[:, 2].min()
@@ -89,6 +89,9 @@ def stable_rest(pts: np.ndarray, normals: np.ndarray, com: np.ndarray | None = N
         mrg = _inside_margin(poly, c)
         if mrg < margin_rel * size * 0.25:
             continue
+        # erst eine brauchbare Lage sperrt ihre Nachbarn – eine leicht schräge Facette, die nur auf einer
+        # Kante aufliegt, würde sonst die flache Lage daneben verhindern (Teil stünde hochkant)
+        seen.append(n)
         tilt = float(np.dot(n, [0.0, 0.0, -1.0]))     # 1 = keine Drehung nötig
         h = float((com @ R.T)[2] - zmin)
         tip = float(np.degrees(np.arctan2(mrg, max(h, 1e-6))))

@@ -200,8 +200,10 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     pivot.location = (target.x, target.y, 0.0)
     # Raum und Teil stehen still, nur die Kamera fährt (wie ein Kameramann um den Tisch).
     # Die Rückwand steht hinter der Mitte des Kamerabogens.
-    rig = build_mood(mood, lo, hi)
+    rig = build_mood(_video_mood(mood), lo, hi)
     rig.rotation_euler = (0, 0, math.radians(start_azimuth))
+    from . import assets
+    assets.rotate_world(math.radians(start_azimuth))
     focus = bpy.data.objects.new("orbit_focus", None)
     sc.collection.objects.link(focus)
     focus.location = target
@@ -277,6 +279,14 @@ def _fcurves(ob):
     return out
 
 
+def _video_mood(mood: dict) -> dict:
+    """MP4 kennt keine Transparenz: Freisteller-Weiss im Video als weisse Hohlkehle bauen."""
+    if (mood.get("environment") or {}).get("type") != "white":
+        return mood
+    return dict(mood, environment={"type": "cyclorama", "colour": "#FFFFFF", "roughness": 0.7,
+                                   "behind": 1.3, "radius": 3.0, "height": 9.0, "width": 16.0, "front": 10.0})
+
+
 SWAY_DEG = 25.0      # Schwenk zu jeder Seite bei der Kamerafahrt aus einer eigenen Ansicht
 SWAY_MIN = 8.0       # mindestens so weit, auch wenn das Teil dabei an den Bildrand kommt
 
@@ -327,7 +337,7 @@ def render_view_video(objs, mood: dict, cv: dict, fmt: str, quality: str, out_fi
     Teil, Raum und Licht stehen still."""
     from .custom import Yaw
     from .moods import View
-    from .scene import aim_rig, pan_camera, set_dof, view_camera
+    from .scene import aim_rig, film_mm, pan_camera, set_dof, view_camera
 
     sc = bpy.context.scene
     parts = arr.prepare(objs)
@@ -340,12 +350,13 @@ def render_view_video(objs, mood: dict, cv: dict, fmt: str, quality: str, out_fi
         visible = [o for o in objs if not o.hide_render]
         lo, hi = bb.world_bbox(visible)
         target = (lo + hi) / 2
-        rig = build_mood(mood, lo, hi, visible)
+        rig = build_mood(_video_mood(mood), lo, hi, visible)
         view = View(cv["name"], cv["name"], cv["azimuth"], cv["elevation"])
+        film = film_mm(mood, aspect)
         cam = view_camera(view, visible, lo, hi, mood["lens_mm"], aspect, None,
-                          mood.get("frame_margin", 1.2) * cv["zoom"], mood.get("frame_shift", 0.0))
+                          mood.get("frame_margin", 1.2) * cv["zoom"], mood.get("frame_shift", 0.0), film)
         aim_rig(rig, cam.location - target)
-        pan_camera(cam, target, cv.get("pan_x", 0.0), cv.get("pan_y", 0.0), aspect)
+        pan_camera(cam, target, cv.get("pan_x", 0.0), cv.get("pan_y", 0.0), aspect, sensor=film)
         cam.data.shift_y = mood.get("frame_shift", 0.0) * res[1] / max(res)
 
         # Schärfe muss im ganzen Schwenk reichen: kleinste nötige Öffnung an Start und Umkehrpunkten
@@ -361,7 +372,7 @@ def render_view_video(objs, mood: dict, cv: dict, fmt: str, quality: str, out_fi
             m = np.array(ob.matrix_world)
             pts.append(co @ m[:3, :3].T + m[:3, 3])
         axes = np.array(rot.to_matrix())
-        right, left = sway_limits(np.concatenate(pts), target, start, axes, cam.data.lens, aspect,
+        right, left = sway_limits(np.concatenate(pts), target, start, axes, cam.data.lens * 36.0 / film, aspect,
                                   cam.data.shift_y, sway)
         log(f"Schwenk: {right:.0f}° / {left:.0f}°")
         for deg in (right, -left, 0.0):

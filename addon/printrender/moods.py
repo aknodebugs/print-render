@@ -5,6 +5,9 @@ Moods liegen als ``presets/moods/<key>.json``:
 * ``environment``: ``{"type": "cyclorama", ...}`` (Studio-Hohlkehle) oder
   ``{"type": "desk", "desk": "oak|walnut|white|black", "mat": "#hex"|null, "wall": "#hex",
   "decor": [{"type": "plant|books|mug|monitor|led", "pos": [x, y], "rot": grad, ...}]}``
+  ``{"type": "ground", "ground": "worn_asphalt", "relief_m": 0.004}`` (Boden-Scan mit Relief, HDRI als
+  Hintergrund; mit ``world.follow`` dreht die Umgebung mit der Kamera mit) oder
+  ``{"type": "white"}`` (Freisteller auf reinem Weiss, ``post.white``)
 * ``lights``: Produktlicht relativ zur Teilgrösse (Richtung, Leistungsfaktor, Grössenfaktor)
 * ``room_lights``: Raumlicht in Metern/Watt (Position, Ziel), beleuchtet Tisch und Deko
 * ``desk_lights``: wie room_lights, wirkt aber nur auf die Tischplatte (farbiger Glanz im Lack)
@@ -43,6 +46,7 @@ VIEWS: dict[str, View] = {v.key: v for v in (
     View("right", "Rechts", 90, 10),
     View("top", "Oben", 0, 89),
     View("three_quarter_back", "3/4 von hinten", 145, 22),
+    View("hero", "Produktfoto (tief, mit Umgebung)", -32, 13),
     View("detail", "Detail Schichtlinien", kind="detail"),
     View("seam", "Naht", kind="seam"),
 )}
@@ -97,7 +101,7 @@ def parse_views(spec: str) -> list[View]:
     """'all' | 'standard' | Komma-Liste von Keys (z. B. 'front,top,detail')."""
     s = (spec or "all").strip().lower()
     if s == "all":
-        return list(VIEWS.values())
+        return [v for k, v in VIEWS.items() if k != "hero"]      # hero: nur gezielt (Shop-Fotosatz)
     if s == "standard":
         return [VIEWS[k] for k in ("three_quarter", "front", "back", "left", "right", "top")]
     out = []
@@ -122,7 +126,8 @@ def parse_formats(spec: str) -> list[str]:
 _LIGHT_KEYS = {"desk", "name", "direction", "power", "size", "size_y", "spread", "colour", "distance"}
 _ROOM_KEYS = {"name", "location", "target", "power", "size", "size_y", "spread", "colour"}
 _TOP_KEYS = {"label", "notes", "environment", "world", "lights", "part_lights", "post", "room_lights", "desk_lights", "exposure", "look",
-             "lens_mm", "zoom_mm", "dof", "accent", "light_gain", "frame_margin", "frame_shift", "camera", "variation"}
+             "lens_mm", "zoom_mm", "dof", "accent", "light_gain", "frame_margin", "frame_shift", "camera", "variation",
+             "view_transform", "part_light_adapt", "exposure_adapt", "framing", "shop"}
 
 
 def _check_colour(c, where):
@@ -143,7 +148,7 @@ def load_mood(key: str, mood_dir: str | Path = MOOD_DIR) -> dict:
     if bad:
         raise PresetError(f"{f.name}: unbekannte Felder {sorted(bad)}")
     lights, room = m.get("lights") or [], m.get("room_lights") or []
-    if not lights and not room:
+    if not lights and not room and not (m.get("world") or {}).get("hdri"):
         raise PresetError(f"{f.name}: mindestens ein Licht nötig")
     for i, l in enumerate(lights):
         bad = set(l) - _LIGHT_KEYS
@@ -165,11 +170,14 @@ def load_mood(key: str, mood_dir: str | Path = MOOD_DIR) -> dict:
             raise PresetError(f"{f.name}: Raumlicht {i}: 'power' (Watt) muss in (0, 20000] liegen")
         _check_colour(l.get("colour", "#FFFFFF"), f"{f.name}: Raumlicht {i}")
     env = m.get("environment") or {"type": "cyclorama"}
-    if env.get("type", "cyclorama") not in ("cyclorama", "desk"):
-        raise PresetError(f"{f.name}: environment.type muss 'cyclorama' oder 'desk' sein")
+    if env.get("type", "cyclorama") not in ("cyclorama", "desk", "ground", "white"):
+        raise PresetError(f"{f.name}: environment.type muss 'cyclorama', 'desk', 'ground' oder 'white' sein")
     for i, d in enumerate(env.get("decor", [])):
         if d.get("type") not in ("plant", "books", "mug", "monitor", "led", "model"):
             raise PresetError(f"{f.name}: Deko {i}: Typ '{d.get('type')}' unbekannt")
+    sh = m.get("shop")
+    if sh is not None and (not sh.get("slug") or any(v not in VIEWS for v in [sh.get("view")] + sh.get("extra", []))):
+        raise PresetError(f"{f.name}: 'shop' braucht 'slug' und bekannte Ansichten in 'view'/'extra'")
     m["environment"] = env
     m.setdefault("lens_mm", 70.0)
     m.setdefault("exposure", 0.0)

@@ -358,7 +358,7 @@ class JobEditor(QFrame):
         self.pose_dir = d
         self._loading = True
         self.view.set_params(lens=self.meta["lens_mm"], margin=self.meta["frame_margin"],
-                             shift=self.meta["frame_shift"])
+                             shift=self.meta["frame_shift"], real=self.meta.get("real_camera", False))
         self.layout_box.blockSignals(True)
         self.layout_box.clear()
         for L in self.meta["layouts"]:
@@ -456,7 +456,11 @@ class JobEditor(QFrame):
                "bilder": "Alle Fotos, keine Kamerafahrt.",
                "video": "Nur die Kamerafahrt (4K), keine Fotos.",
                "ansicht": "Ein Bild in 4K – genau so, wie in der Vorschau ausgerichtet.",
-               "ansichtvideo": "Kamerafahrt in 4K: beginnt genau in dieser Perspektive und schwenkt von dort."}[w]
+               "ansichtvideo": "Kamerafahrt in 4K: beginnt genau in dieser Perspektive und schwenkt von dort.",
+               "shop": "Produktfotos für den Shop: alle gewählten Szenen in allen Farben, immer gleiche Perspektive "
+                       "(Auswahl unter „Render-Einstellungen“). Fertige JPEGs im Ordner „Shop“."}[w]
+        if has and w == "shop":
+            txt += " Es wird die hier eingestellte Perspektive verwendet."
         if has and w in ("alles", "bilder"):
             txt += " Die eingestellte Perspektive kommt als zusätzliches Bild dazu."
         if w in ("ansicht", "ansichtvideo") and not has:

@@ -123,6 +123,8 @@ DEFAULT_CONFIG = {
         "printer": "X1C", "nozzle": 0.4, "layer_height": 0.2, "process": "", "walls": None, "infill": None,
         "extra": "",
     },
+    # Shop-Fotosatz (Szenen × Farbvarianten); leer = Standard aus addon/printrender/shop.py
+    "shop": {},
     # Automatik
     "watch": {
         "enabled": False,
@@ -536,7 +538,7 @@ class PowerGate:
 # --------------------------------------------------------------------------- Ausführung
 
 WHAT = {"alles": "Bilder + Video", "bilder": "Nur Bilder", "video": "Nur Video", "ansicht": "Nur diese Ansicht",
-        "ansichtvideo": "Video dieser Ansicht"}
+        "ansichtvideo": "Video dieser Ansicht", "shop": "Shop-Fotos"}
 
 
 def desk_variants(mood: str) -> list[str]:
@@ -582,6 +584,8 @@ def render_command(cfg: dict, job: Job, source: str | None = None) -> list[str]:
         cmd += ["--only-custom"]
     elif what == "ansichtvideo":
         cmd += ["--custom-video"]
+    elif what == "shop":
+        cmd += ["--shop-set", json.dumps(cfg.get("shop") or {}, separators=(",", ":"), ensure_ascii=False)]
     if s.get("filament"):
         cmd += ["--filament", s["filament"]]
     if s.get("layer_height"):
@@ -949,6 +953,8 @@ def image_dir_for(cfg: dict, job: Job) -> Path:
     """Ordner, in den der Render dieses Auftrags schreibt (wie render.py: <Teil>/<Mood>-<Material/Filament>)."""
     import re
     s = job.settings
+    if render_what(s) == "shop":
+        return output_dir_for(cfg, job) / "Shop"
     tag = s.get("material") or re.sub(r"[^a-z0-9]+", "_", (s.get("filament") or "").lower()).strip("_")
     return output_dir_for(cfg, job) / (s.get("mood", "") + (f"-{tag}" if tag else "") +
                                        ("-1080p" if s.get("res") == "1080" else ""))

@@ -105,6 +105,23 @@ ein Streifen von oben – die Glanzkanten reissen an jeder Schichtrille ab, so e
 Schärfentiefe automatisch: das ganze Teil scharf, der Hintergrund weich. Kamera-Look: leichte
 Vignette, Farbsäume, Sensorkorn (`"camera"` im Mood, 0 = aus).
 
+### Shop-Fotos (`--shop-set`)
+Produktbilder für einen Online-Shop: jedes Teil in sechs Szenen und bis zu vier Farben, je Szene immer dieselbe
+Perspektive. Im Studio: Auftrag „Shop-Fotos“, Szenen/Farben/Formate unter „Render-Einstellungen“.
+
+| Szene | Aufbau | Objektiv |
+|---|---|---|
+| `shop_weiss` | reines Weiss (255) mit weichem Schatten | 75 mm |
+| `shop_dunkel` | dunkler Beton, Fensterlicht | 75 mm |
+| `shop_asphalt` | rauer Asphalt, Parkplatz in der Dämmerung | 50 mm |
+| `shop_enduro` | trockener Waldboden, Nebelwald | 35 mm |
+| `shop_werkstatt` | Stahltisch in der Maschinenhalle | 50 mm |
+| `shop_tageslicht` | Beton in der Sonne | 50 mm |
+
+Alle Szenen rechnen eine echte Vollformat-Kamera nach (`"dof": {"real": true, "fstop": 2.8}`): Fokus auf der
+Vorderkante, Blende fest f/2.8, Naheinstellgrenze 35 cm, 1:1 und 4:5 als Zuschnitt aus 36 × 24 mm.
+Ergebnis: `<Teil>/Shop/<teil>-<szene>-<farbe>.jpg` zum Hochladen, PNG-Originale in `Shop/original/`.
+
 ## Render-Einstellungen (nur Cycles)
 Pfadverfolgung mit adaptiver Abtastung (Vorschau: Rauschschwelle 0,02, bis 384 Samples, 1920 px;
 `--quality final`: 0,005, bis 4096 Samples, 3840 px), 16 Lichtsprünge, Kaustiken an, Light Tree,

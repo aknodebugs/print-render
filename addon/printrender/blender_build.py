@@ -48,6 +48,8 @@ def filament_material(f: Filament, preset_override: str | None = None,
         colours, kind = [f.rgba], "solid"
     mat = build_material(preset, colours[0], f"filament_{f.index}_{preset['key']}",
                          colours=colours, colour_kind=kind)
+    lin = [(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for c in colours[0][:3]]
+    mat["pr_lum"] = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
     if lib_col:
         mat["pr_colour_name"] = lib_col["name"].get("de") or lib_col["name"].get("en", "")
     return mat, preset
@@ -343,7 +345,9 @@ def configure_cycles(samples: int, noise_threshold: float = 0.01):
     c = sc.cycles
     sc.render.engine = "CYCLES"
     c.samples = samples
-    c.use_adaptive_sampling = True
+    # Freisteller: die adaptive Abtastung misst nur die Farbe, nicht die Deckkraft – unscharfe Kanten eines
+    # schwarzen Teils würden sonst zu früh aufhören und ausfransen
+    c.use_adaptive_sampling = not bpy.context.scene.render.film_transparent
     c.adaptive_threshold = noise_threshold
     # feine Schichtlinien liegen nahe am Pixelraster: genug Mindest-Samples, sonst Moiré
     c.adaptive_min_samples = min(256, samples)

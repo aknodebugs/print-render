@@ -57,7 +57,12 @@ def view_direction(az_deg: float, el_deg: float) -> np.ndarray:
     return np.array([math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)])
 
 
-def fit_camera(lo, hi, direction, lens_mm, aspect, margin, shift=0.0):
+def film_mm(real: bool, aspect: float) -> float:
+    """Wie scene.film_mm: lange Bildkante auf dem Sensor (Vollformat 36 x 24 mm, 1:1 und 4:5 als Zuschnitt)."""
+    return min(36.0, 24.0 * max(aspect, 1.0 / aspect)) if real else SENSOR
+
+
+def fit_camera(lo, hi, direction, lens_mm, aspect, margin, shift=0.0, sensor=SENSOR):
     """Wie scene.fit_camera: (Kameraposition, Ziel, right, up, fwd)."""
     target = (lo + hi) / 2
     fwd = -direction / np.linalg.norm(direction)
@@ -65,7 +70,7 @@ def fit_camera(lo, hi, direction, lens_mm, aspect, margin, shift=0.0):
     right = np.cross(fwd, up_ref)
     right /= np.linalg.norm(right)
     up = np.cross(right, fwd)
-    tan_w = SENSOR / 2 / lens_mm if aspect >= 1 else SENSOR / 2 / lens_mm * aspect
+    tan_w = sensor / 2 / lens_mm if aspect >= 1 else sensor / 2 / lens_mm * aspect
     tan_h = tan_w / aspect
     dist = 0.0
     for x in (lo[0], hi[0]):
@@ -105,7 +110,7 @@ class Viewer3D(QOpenGLWidget):
         self.setMouseTracking(True)          # Ansichtswürfel: Fläche unter der Maus hervorheben
         self.verts = None            # (n,3) float32, Weltkoordinaten (m) in der Lage
         self.tri = None              # Vertexdaten für GL (pos+normal, flach)
-        self.lens, self.margin, self.shift = 50.0, 1.4, 0.12
+        self.lens, self.margin, self.shift, self.real = 50.0, 1.4, 0.12, False
         self.fmt = "16:9"
         self.az, self.el, self.yaw, self.zoom = -35.0, 20.0, 0.0, 1.0
         self.pan_x, self.pan_y = 0.0, 0.0      # Bildausschnitt verschieben (Anteil Bildbreite/-höhe)
@@ -212,7 +217,8 @@ class Viewer3D(QOpenGLWidget):
         lo, hi = self._bbox()
         aspect = 16 / 9 if self.fmt == "16:9" else 9 / 16
         eye, target, right, up, fwd, tan_w, tan_h, dist = fit_camera(
-            lo, hi, view_direction(self.az, self.el), self.lens, aspect, self.margin * self.zoom, self.shift)
+            lo, hi, view_direction(self.az, self.el), self.lens, aspect, self.margin * self.zoom, self.shift,
+            film_mm(self.real, aspect))
         # Ausschnitt: Kamera parallel zur Bildebene verschieben (wie scene.pan_camera in Blender)
         off = right * (self.pan_x * 2 * dist * tan_w) + up * (self.pan_y * 2 * dist * tan_h)
         return eye + off, target + off, right, up, fwd, tan_w, tan_h, dist

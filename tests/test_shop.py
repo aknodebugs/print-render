@@ -1,0 +1,93 @@
+"""Shop-Fotosatz: Auswahl, Dateinamen, Presets und Studio-Befehl (ohne Blender)."""
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "addon")]
+from printrender import moods, shop  # noqa: E402
+from printrender.materials import PresetError  # noqa: E402
+from studio import core  # noqa: E402
+
+
+def test_default_set_is_valid_and_complete():
+    cfg = shop.parse("")
+    assert cfg["scenes"] == shop.scenes()
+    s = shop.shots(cfg, "Halter-Größe")
+    # 6 Szenen x 3 Farben x 2 Formate, dazu 2 weitere Ansichten auf Weiss für die erste Farbe
+    assert len(s) == 6 * 3 * 2 + 2 * 2
+    names = [x["jpg"] for x in s]
+    assert len(set(names)) == len(names)
+    assert "halter-groesse-weiss-schwarz.jpg" in names
+    assert "halter-groesse-asphalt-orange-4x5.jpg" in names
+    assert len({(x["dir"], x["stem"]) for x in s}) == len(s)
+
+
+def test_every_variant_gets_the_same_views():
+    s = shop.shots(shop.parse({"extra": False}), "Teil")
+    per = [{(x["scene"], x["view"], x["format"]) for x in s if x["variant"] == i} for i in range(3)]
+    assert per[0] == per[1] == per[2]
+
+
+def test_shop_scenes_have_no_random_variation():
+    for k in shop.scenes():
+        assert moods.load_mood(k)["variation"] == {"enabled": False}, k
+
+
+def test_shop_scenes_use_a_real_full_frame_camera():
+    for k in shop.scenes():
+        m = moods.load_mood(k)
+        assert 28 <= m["lens_mm"] <= 75, k
+        assert m["dof"]["real"] and m["dof"]["fstop"] == 2.8, k
+        assert {"azimuth", "elevation"} <= set(m["shop"]), k
+
+
+def test_crop_from_full_frame():
+    from studio.viewer3d import film_mm
+    assert film_mm(True, 16 / 9) == 36 and film_mm(True, 9 / 16) == 36
+    assert film_mm(True, 1.0) == 24 and film_mm(True, 4 / 5) == pytest.approx(30)
+    assert film_mm(False, 1.0) == 36
+
+
+def test_white_background_reaches_255_at_the_border():
+    np = pytest.importorskip("numpy")
+    from printrender.post import white_alpha
+    a = np.full((100, 100), 0.3, np.float32)          # Schatten überall
+    a[40:60, 40:60] = 1.0                             # Teil
+    out = white_alpha(a)
+    assert out[0].max() == out[:, -1].max() == 0
+    assert (out[40:60, 40:60] == 1).all() and out[50, 30] > 0.2
+
+
+def test_changed_perspective_gets_new_file():
+    cfg = shop.parse({"scenes": ["shop_weiss"], "extra": False, "format": "1:1"})
+    a = {"name": "ansicht", "layout": "upright", "yaw": 0, "azimuth": 10, "elevation": 20, "zoom": 1}
+    one, two = (shop.shots(cfg, "T", [c])[0] for c in (a, {**a, "azimuth": 40}))
+    assert one["stem"] != two["stem"] and one["jpg"] == two["jpg"]
+
+
+@pytest.mark.parametrize("bad", [{"scenes": []}, {"scenes": ["gaming"]}, {"variants": []},
+                                 {"variants": [{"name": "A", "filament": "ASA/Schwarz"}] * 2},
+                                 {"variants": [{"name": "A", "filament": "Gibtsnicht/Rot"}]},
+                                 {"format": "3:7"}])
+def test_bad_settings_are_reported(bad):
+    with pytest.raises(PresetError):
+        shop.parse(bad)
+
+
+def test_switched_off_variant_is_left_out():
+    v = [dict(x, on=i != 1) for i, x in enumerate(shop.DEFAULT["variants"])]
+    assert [x["name"] for x in shop.parse({"variants": v})["variants"]] == ["Schwarz", "Carbon"]
+
+
+def test_studio_command_and_folder():
+    cfg = json.loads(json.dumps(core.DEFAULT_CONFIG))
+    cfg["output"] = "X:/out"
+    cfg["shop"] = {"scenes": ["shop_asphalt"]}
+    job = core.Job("X:/a/Teil.step", dict(cfg["render"], what="shop"))
+    cmd = core.render_command(cfg, job)
+    assert json.loads(cmd[cmd.index("--shop-set") + 1]) == {"scenes": ["shop_asphalt"]}
+    assert "--video" not in cmd
+    assert core.image_dir_for(cfg, job) == Path("X:/out/Teil/Shop")

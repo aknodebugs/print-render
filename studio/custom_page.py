@@ -270,7 +270,7 @@ class CustomViewPage(QWidget):
             return
         self.pose_dir = d
         self.view.set_params(lens=self.meta["lens_mm"], margin=self.meta["frame_margin"],
-                             shift=self.meta["frame_shift"])
+                             shift=self.meta["frame_shift"], real=self.meta.get("real_camera", False))
         self.layout_box.blockSignals(True)
         self.layout_box.clear()
         for L in self.meta["layouts"]:
