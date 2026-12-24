@@ -207,7 +207,7 @@ class ShopSettings(QGroupBox):
         self.shop = shop
         f = QFormLayout(self)
         hint = QLabel("Jedes Teil wird in allen gewählten Szenen und Farben fotografiert, wie mit einer Vollformat-Kamera "
-                      "(35–75 mm, f/2.8). Je Szene haben alle Farben dieselbe Perspektive. "
+                      "(35–75 mm). Je Szene haben alle Farben dieselbe Perspektive. "
                       "Starten: beim Auftrag „Shop-Fotos“ wählen. Die fertigen JPEGs liegen im Ordner „Shop“ des Teils.")
         hint.setWordWrap(True)
         hint.setObjectName("pagesub")
@@ -230,6 +230,11 @@ class ShopSettings(QGroupBox):
         self.formats = Checks({"1:1": "1:1 (Produktbild)", "4:5": "4:5 (Hochformat)", "16:9": "16:9 (Banner)",
                                "9:16": "9:16 (Story)"}, cols=2)
         f.addRow("Formate", self.formats)
+        self.aperture = Checks({"open": "f/2.8 (nur vorne scharf, Hintergrund sehr weich)",
+                                "closed": "Blende geschlossen (ganzes Teil scharf)"}, cols=2)
+        self.aperture.setToolTip("Beides angekreuzt: jedes Foto wird zweimal gerendert, "
+                                 "die durchgehend scharfen heißen „…-scharf.jpg“.")
+        f.addRow("Schärfe", self.aperture)
         self.extra = QCheckBox("weitere Ansichten auf Weiß (hinten, oben) für die erste Farbe")
         f.addRow("", self.extra)
 
@@ -237,6 +242,7 @@ class ShopSettings(QGroupBox):
         s = {**self.shop.DEFAULT, **(s or {})}
         self.scenes.set(",".join(s["scenes"]))
         self.formats.set(s["format"])
+        self.aperture.set(s["aperture"])
         self.extra.setChecked(bool(s["extra"]))
         for i, (on, name, fil) in enumerate(self.rows):
             v = s["variants"][i] if i < len(s["variants"]) else {}
@@ -247,7 +253,8 @@ class ShopSettings(QGroupBox):
     def value(self) -> dict:
         scenes = [k for k, b in self.scenes.boxes.items() if b.isChecked()]
         formats = [k for k, b in self.formats.boxes.items() if b.isChecked()]
-        return {"scenes": scenes, "format": ",".join(formats) or "1:1", "extra": self.extra.isChecked(),
+        aperture = [k for k, b in self.aperture.boxes.items() if b.isChecked()]
+        return {"scenes": scenes, "format": ",".join(formats) or "1:1", "aperture": ",".join(aperture), "extra": self.extra.isChecked(),
                 "variants": [{"name": n.text().strip(), "filament": fil.value(), "on": on.isChecked()}
                              for on, n, fil in self.rows if n.text().strip() and fil.value()]}
 

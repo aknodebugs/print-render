@@ -345,9 +345,7 @@ def configure_cycles(samples: int, noise_threshold: float = 0.01):
     c = sc.cycles
     sc.render.engine = "CYCLES"
     c.samples = samples
-    # Freisteller: die adaptive Abtastung misst nur die Farbe, nicht die Deckkraft – unscharfe Kanten eines
-    # schwarzen Teils würden sonst zu früh aufhören und ausfransen
-    c.use_adaptive_sampling = not bpy.context.scene.render.film_transparent
+    c.use_adaptive_sampling = True
     c.adaptive_threshold = noise_threshold
     # feine Schichtlinien liegen nahe am Pixelraster: genug Mindest-Samples, sonst Moiré
     c.adaptive_min_samples = min(256, samples)

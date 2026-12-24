@@ -1,7 +1,7 @@
 """Shop-Fotosatz: ein Teil in mehreren Produktfoto-Szenen und allen Farbvarianten, immer in derselben Perspektive.
 
 Ergebnis je Teil:
-    <Teil>/Shop/<teil>-<szene>-<farbe>[-<ansicht>][-4x5].jpg      fertig zum Hochladen (sRGB, volle Auflösung)
+    <Teil>/Shop/<teil>-<szene>-<farbe>[-<ansicht>][-scharf][-4x5].jpg      fertig zum Hochladen (sRGB, volle Auflösung)
     <Teil>/Shop/original/<szene>-<filament>/….png                 Originale ohne Kompression
 
 Welche Ansicht eine Szene bekommt, steht im Mood unter "shop":
@@ -26,7 +26,10 @@ DEFAULT = {
                  {"name": "Carbon", "filament": "ASA-CF/Schwarz"}],
     "format": "1:1,4:5",
     "extra": True,
+    "aperture": "open",
 }
+# "aperture" (Komma-Liste): open = Blende der Szene (f/2.8), closed = abgeblendet, bis das ganze Teil scharf ist
+APERTURES = {"open": "", "closed": "scharf"}
 _UMLAUT = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
 
 
@@ -63,11 +66,15 @@ def parse(spec: str | dict | None) -> dict:
     for v in cfg["variants"]:
         find_filament(v["filament"])
     parse_formats(cfg["format"])
+    ap = [a.strip() for a in cfg["aperture"].split(",") if a.strip()]
+    if not ap or set(ap) - set(APERTURES):
+        raise PresetError("Shop-Fotosatz: keine gültige Schärfe gewählt (open, closed)")
+    cfg["aperture"] = ",".join(dict.fromkeys(ap))
     return cfg
 
 
 def shots(cfg: dict, part: str, custom: list[dict] | None = None) -> list[dict]:
-    """Alle Fotos des Satzes: variant (Index), scene, view (Key) oder custom, format, png und jpg (relativ zu Shop/)."""
+    """Alle Fotos des Satzes: variant (Index), scene, view (Key) oder custom, format, aperture, png und jpg (relativ zu Shop/)."""
     out = []
     p = slug(part)
     cv = (custom or [None])[0]
@@ -76,15 +83,16 @@ def shots(cfg: dict, part: str, custom: list[dict] | None = None) -> list[dict]:
             sh = load_mood(sc)["shop"]
             views = [(sh["view"], cv)] + ([(e, None) for e in sh.get("extra", [])] if cfg["extra"] and i == 0 else [])
             for k, (view, c) in enumerate(views):
-                for fmt in parse_formats(cfg["format"]):
+                for fmt, ap in ((f, a) for f in parse_formats(cfg["format"]) for a in cfg["aperture"].split(",")):
                     fx = "" if fmt == "16:9" else "_" + fmt.replace(":", "x")
                     key = view
                     if c:            # andere Perspektive -> anderer Name, sonst hielte "Fortsetzen" das alte Bild für fertig
                         key = "eigene_" + hashlib.md5(json.dumps(c, sort_keys=True).encode()).hexdigest()[:6]
-                    name = "-".join(x for x in (p, sh["slug"], slug(v["name"]), slug(view) if k else "",
+                    name = "-".join(x for x in (p, sh["slug"], slug(v["name"]), slug(view) if k else "", APERTURES[ap],
                                                 "" if fmt == "1:1" else fmt.replace(":", "x")) if x)
+                    folder = "-".join(x for x in (sc.removeprefix("shop_"), slug(v["filament"]), APERTURES[ap]) if x)
                     out.append({"variant": i, "scene": sc, "view": view, "custom": c and {**c, "name": key},
-                                "format": fmt, "dir": f"original/{sc[5:] if sc.startswith('shop_') else sc}-{slug(v['filament'])}",
+                                "format": fmt, "aperture": ap, "dir": f"original/{folder}",
                                 "stem": f"{key}{fx}.png", "jpg": name + ".jpg"})
     return out
 
@@ -136,7 +144,8 @@ def render_variant(objs, cfg: dict, todo: list[dict], out: Path, quality: str, s
             png = d / f"{layout}_{s['stem']}"
             if progress:
                 progress(s["jpg"])
-            scene.render_views(objs, mood, [] if s["custom"] else [layout], [] if s["custom"] else
+            m = {**mood, "dof": {**mood["dof"], "sharp": True}} if s["aperture"] == "closed" and mood.get("dof") else mood
+            scene.render_views(objs, m, [] if s["custom"] else [layout], [] if s["custom"] else
                                [replace(VIEWS[s["view"]], **(stand if s["view"] == sh["view"] else {}))],
                                [s["format"]], quality, d, samples=samples, skip_existing=True,
                                custom=[s["custom"]] if s["custom"] else [], distances=["normal"], distance_var=0.0,

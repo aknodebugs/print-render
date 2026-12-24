@@ -120,6 +120,8 @@ Perspektive. Im Studio: Auftrag „Shop-Fotos“, Szenen/Farben/Formate unter �
 
 Alle Szenen rechnen eine echte Vollformat-Kamera nach (`"dof": {"real": true, "fstop": 2.8}`): Fokus auf der
 Vorderkante, Blende fest f/2.8, Naheinstellgrenze 35 cm, 1:1 und 4:5 als Zuschnitt aus 36 × 24 mm.
+Wählbar zusätzlich oder stattdessen (`"aperture": "open,closed"`): Blende geschlossen, bis das ganze Teil scharf ist
+(Dateiname `…-scharf.jpg`).
 Ergebnis: `<Teil>/Shop/<teil>-<szene>-<farbe>.jpg` zum Hochladen, PNG-Originale in `Shop/original/`.
 
 ## Render-Einstellungen (nur Cycles)

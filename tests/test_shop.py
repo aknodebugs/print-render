@@ -44,6 +44,15 @@ def test_shop_scenes_use_a_real_full_frame_camera():
         assert {"azimuth", "elevation"} <= set(m["shop"]), k
 
 
+def test_closed_aperture_is_an_additional_set():
+    one = shop.shots(shop.parse({}), "T")
+    both = shop.shots(shop.parse({"aperture": "open,closed"}), "T")
+    assert len(both) == 2 * len(one)
+    assert {x["jpg"] for x in one} == {x["jpg"] for x in both if x["aperture"] == "open"}
+    assert "t-asphalt-orange-scharf-4x5.jpg" in {x["jpg"] for x in both}
+    assert len({(x["dir"], x["stem"]) for x in both}) == len({x["jpg"] for x in both}) == len(both)
+
+
 def test_crop_from_full_frame():
     from studio.viewer3d import film_mm
     assert film_mm(True, 16 / 9) == 36 and film_mm(True, 9 / 16) == 36
@@ -71,7 +80,7 @@ def test_changed_perspective_gets_new_file():
 @pytest.mark.parametrize("bad", [{"scenes": []}, {"scenes": ["gaming"]}, {"variants": []},
                                  {"variants": [{"name": "A", "filament": "ASA/Schwarz"}] * 2},
                                  {"variants": [{"name": "A", "filament": "Gibtsnicht/Rot"}]},
-                                 {"format": "3:7"}])
+                                 {"format": "3:7"}, {"aperture": ""}, {"aperture": "f8"}])
 def test_bad_settings_are_reported(bad):
     with pytest.raises(PresetError):
         shop.parse(bad)

@@ -295,6 +295,10 @@ def fit_camera(name: str, lo: Vector, hi: Vector, direction: Vector, lens_mm: fl
 MIN_FOCUS_M = 0.35       # Naheinstellgrenze eines 28–75-mm-Zooms: kleinere Teile werden aus dem Bild ausgeschnitten
 
 
+SHARP_BLUR = 1 / 1500       # geschlossene Blende: erlaubte Unschärfe am Teilrand (rund 2,5 Pixel bei 4K)
+SHARP_MAX_FSTOP = 22.0      # kleinste Blende des Zooms; noch weiter zu wirkte der Hintergrund hart und unecht
+
+
 def mesh_points(objs, limit: int = 20000) -> np.ndarray:
     """Weltkoordinaten der Teile (ausgedünnt), n x 3."""
     out = []
@@ -379,8 +383,17 @@ def _real_dof(cam, objs, dof: dict) -> None:
     z = (mesh_points(objs) - np.array(cam.location)) @ axis
     near, far = np.percentile(z, 0.5), z.max()
     d = cam.data.dof
-    d.focus_distance = float(near + dof.get("focus", 0.12) * (far - near))
-    d.aperture_fstop = float(dof["fstop"])
+    if dof.get("sharp"):
+        # Blende geschlossen: Fokus so, dass Vorder- und Hinterkante gleich scharf sind, und nur so weit
+        # abblenden wie nötig (Unschärfe höchstens SHARP_BLUR der Bildbreite) – der Hintergrund bleibt weich.
+        s = 2 * near * far / (near + far)
+        lens = cam.data.lens / 1000.0
+        need = lens * lens * (far - s) / (SHARP_BLUR * cam.data.sensor_width / 1000.0 * far * (s - lens))
+        d.focus_distance = float(s)
+        d.aperture_fstop = float(min(max(dof["fstop"], need), SHARP_MAX_FSTOP))
+    else:
+        d.focus_distance = float(near + dof.get("focus", 0.12) * (far - near))
+        d.aperture_fstop = float(dof["fstop"])
     d.aperture_blades = 9
     print(f"Kamera Vollformat {cam.data.lens:.0f} mm, f/{d.aperture_fstop:.1f}, Fokus {d.focus_distance * 100:.1f} cm")
 
