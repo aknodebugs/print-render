@@ -2,8 +2,8 @@
   "label": "Shop: Waldboden (Enduro)",
   "notes": "Trockener Waldweg mit Steinchen, Kiefernwald im Nebel, weiches bedecktes Licht.",
   "lens_mm": 35,
-  "exposure": 0.6,
-  "look": "AgX - High Contrast",
+  "exposure": 0.75,
+  "look": "AgX - Punchy",
   "dof": {
     "real": true,
     "fstop": 2.8
