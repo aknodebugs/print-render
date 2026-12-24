@@ -1,24 +1,25 @@
 {
   "label": "Shop: Schwarz (einfarbig)",
-  "notes": "Schwarzer Papierhintergrund ohne Kante, Licht von links hinten zeichnet die Kanten.",
+  "notes": "Schwarzer, gebrauchter Boden aus einem echten Scan (Kratzer, Staub, Relief), Fensterlicht von links.",
   "lens_mm": 75,
-  "exposure": 0.6,
-  "exposure_adapt": 1.2,
+  "exposure": 0.3,
+  "exposure_adapt": 1.5,
   "look": "AgX - High Contrast",
   "finish": "photo",
   "world": {
     "hdri": "studio_small_08",
     "strength": 0.12,
     "rotation": 0,
-    "follow": true
+    "follow": true,
+    "saturation": 0.3
   },
   "lights": [
     {
       "name": "fenster",
       "direction": [
-        -1.0,
-        0.45,
-        1.3
+        -1.3,
+        0.2,
+        1.0
       ],
       "power": 30,
       "size": 1.5,
@@ -38,9 +39,22 @@
     }
   ],
   "environment": {
-    "type": "cyclorama",
-    "colour": "#1B1C1E",
-    "roughness": 0.8
+    "type": "ground",
+    "horizon": false,
+    "antitile": true,
+    "ground": "concrete_floor_worn_001",
+    "size_m": 0.9,
+    "relief_m": 0.0012,
+    "relief_top": 0.52,
+    "saturation": 0.0,
+    "micro": 0.4,
+    "dust": 0.4,
+    "roughness_scale": 1.35,
+    "tint": [
+      0.105,
+      0.106,
+      0.11
+    ]
   },
   "dof": {
     "real": true,
@@ -74,6 +88,6 @@
     "view": "three_quarter",
     "extra": [],
     "azimuth": -28,
-    "elevation": 18
+    "elevation": 22
   }
 }

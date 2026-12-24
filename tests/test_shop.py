@@ -57,7 +57,10 @@ def test_shop_scenes_are_plain_or_a_workbench_with_a_wall():
     """Nur einfarbiger Hintergrund oder Werkbank mit Wand – nie ein sichtbares HDRI-Panorama."""
     for k in shop.scenes():
         env = moods.load_mood(k)["environment"]
-        assert env["type"] in ("white", "cyclorama") or (env["type"] == "desk" and env["wall"]), k
+        plain = env["type"] == "ground" and env["horizon"] is False and env["saturation"] == 0
+        assert env["type"] == "white" or plain or (env["type"] == "desk" and env["wall"]), k
+        if plain:                                     # echter Scan mit Relief statt glattem Farbverlauf
+            assert env["relief_m"] > 0 and env["dust"] > 0, k
         assert not env.get("decor"), k
 
 

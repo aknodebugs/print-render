@@ -5,7 +5,7 @@ Moods liegen als ``presets/moods/<key>.json``:
 * ``environment``: ``{"type": "cyclorama", ...}`` (Studio-Hohlkehle) oder
   ``{"type": "desk", "desk": "oak|walnut|white|black", "mat": "#hex"|null, "wall": "#hex",
   "decor": [{"type": "plant|books|mug|monitor|led", "pos": [x, y], "rot": grad, ...}]}``
-  ``{"type": "ground", "ground": "concrete_floor_worn_001", "relief_m": 0.004}`` (Boden-Scan mit Relief, HDRI als
+  ``{"type": "ground", "ground": "concrete_floor_worn_001", "relief_m": 0.004, "saturation": 0}`` (Boden-Scan mit Relief, HDRI als
   Hintergrund; mit ``world.follow`` dreht die Umgebung mit der Kamera mit) oder
   ``{"type": "white"}`` (Freisteller auf reinem Weiss, ``post.white``)
 * ``lights``: Produktlicht relativ zur Teilgrösse (Richtung, Leistungsfaktor, Grössenfaktor)

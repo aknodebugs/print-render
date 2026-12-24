@@ -1,6 +1,6 @@
 {
   "label": "Shop: Grau (einfarbig)",
-  "notes": "Hellgrauer Papierhintergrund ohne Kante, grosse Softbox von links.",
+  "notes": "Hellgrauer, gebrauchter Boden aus einem echten Scan (Kratzer, Staub, Relief), Fensterlicht von links.",
   "lens_mm": 75,
   "exposure": 0.3,
   "exposure_adapt": 1.2,
@@ -8,21 +8,22 @@
   "finish": "photo",
   "world": {
     "hdri": "studio_small_08",
-    "strength": 0.22,
+    "strength": 0.3,
     "rotation": 0,
-    "follow": true
+    "follow": true,
+    "saturation": 0.3
   },
   "lights": [
     {
       "name": "fenster",
       "direction": [
-        -1.0,
-        0.1,
-        1.5
+        -1.3,
+        0.3,
+        1.1
       ],
       "power": 20,
-      "size": 2.0,
-      "size_y": 3.0,
+      "size": 1.4,
+      "size_y": 2.0,
       "colour": "#FFFAF3"
     },
     {
@@ -38,9 +39,21 @@
     }
   ],
   "environment": {
-    "type": "cyclorama",
-    "colour": "#B9BABC",
-    "roughness": 0.8
+    "type": "ground",
+    "horizon": false,
+    "antitile": true,
+    "ground": "concrete_floor_worn_001",
+    "size_m": 0.9,
+    "relief_m": 0.0012,
+    "relief_top": 0.52,
+    "saturation": 0.0,
+    "micro": 0.4,
+    "dust": 0.4,
+    "tint": [
+      3.143,
+      3.174,
+      3.3
+    ]
   },
   "dof": {
     "real": true,
@@ -74,6 +87,6 @@
     "view": "three_quarter",
     "extra": [],
     "azimuth": -28,
-    "elevation": 18
+    "elevation": 24
   }
 }

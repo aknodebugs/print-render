@@ -630,7 +630,8 @@ def build_ground(rig, cfg: dict, radius: float, resolve_colour):
                              roughness_scale=cfg.get("roughness_scale", 1.0), bump=cfg.get("bump", 1.0),
                              rotate_deg=cfg.get("rotate_deg", 0.0), antitile=cfg.get("antitile", True),
                              grime=cfg.get("grime", 0.0), dust=cfg.get("dust", 0.0), micro=cfg.get("micro", 0.6),
-                             size_m=cfg.get("size_m"), relief=cfg.get("relief_m", 0.004),
+                             size_m=cfg.get("size_m"), saturation=cfg.get("saturation", 1.0),
+                             relief=cfg.get("relief_m", 0.004),
                              relief_top=cfg.get("relief_top", 0.85), displace_fade=fade)
     m = m or _textured(f"ground_{tex}", resolve_colour(cfg.get("colour", "#3A3A3C")), 0.9, 900.0, 0.6)
     if cfg.get("horizon", True):

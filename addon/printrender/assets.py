@@ -75,9 +75,10 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
                   coat: float = 0.0, coat_roughness: float = 0.18, rough_range=(0.22, 0.62),
                   displace: float = 0.0, displace_fade=None, detail_fade=None,
                   coat_detail: float = 0.0, relief: float = 0.0, relief_top: float = 0.85,
-                  metallic: float = 0.0):
+                  metallic: float = 0.0, saturation: float = 1.0):
     """Material aus Scan-Texturen (Farbe, Rauheit, Normal), Projektion über Objektkoordinaten
     in echter Grösse. tint: lineare RGB-Multiplikation (z. B. Wand umfärben).
+    saturation: 0 = Scan ohne Farbe (Farbkleckse und Flecken werden grau, für einfarbige Hintergründe).
     antitile: zweite, gedrehte und verschobene Abtastung, per Rauschen eingeblendet -> keine sichtbare
     Kachelwiederholung bei kleinen Scans (Spiel-Look). grime: 0..1 Gebrauchsspuren (dunkle Flecken,
     angegriffene Stellen matter/glänzender, feine Kratzer) wie auf einer echten Werkbank.
@@ -146,6 +147,11 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
 
     cd = tex(diff, True)
     col = cd.outputs["Color"]
+    if saturation != 1.0:
+        hs = nt.nodes.new("ShaderNodeHueSaturation")
+        hs.inputs["Saturation"].default_value = saturation
+        nt.links.new(col, hs.inputs["Color"])
+        col = hs.outputs["Color"]
     if tint is not None:
         mix = nt.nodes.new("ShaderNodeMix")
         mix.data_type = "RGBA"

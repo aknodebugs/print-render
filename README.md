@@ -112,8 +112,8 @@ Perspektive. Im Studio: Auftrag „Shop-Fotos“, Szenen/Farben/Formate unter �
 | Szene | Aufbau | Objektiv |
 |---|---|---|
 | `shop_weiss` | reines Weiss (255) mit weichem Schatten | 75 mm |
-| `shop_grau` | hellgrauer Papierhintergrund ohne Kante | 75 mm |
-| `shop_schwarz` | schwarzer Papierhintergrund ohne Kante | 75 mm |
+| `shop_grau` | hellgrauer, gebrauchter Boden (echter Scan mit Kratzern und Staub, ohne Farbe) | 75 mm |
+| `shop_schwarz` | derselbe Boden in Schwarz | 75 mm |
 | `shop_werkbank` | Stahl-Werkbank vor verputzter Wand, Fensterlicht | 50 mm |
 | `shop_werkbank_holz` | Holz-Werkbank vor Betonwand, Fensterlicht | 50 mm |
 
