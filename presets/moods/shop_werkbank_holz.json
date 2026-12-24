@@ -2,8 +2,8 @@
   "label": "Shop: Werkbank Holz",
   "notes": "Gebrauchte Holz-Werkbank, dahinter eine Betonwand, Fensterlicht von links.",
   "lens_mm": 50,
-  "exposure": 0.5,
-  "exposure_adapt": 1.2,
+  "exposure": 0.05,
+  "exposure_adapt": 1.65,
   "look": "AgX - High Contrast",
   "finish": "photo",
   "world": {

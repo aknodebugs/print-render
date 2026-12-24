@@ -2,8 +2,8 @@
   "label": "Shop: Werkbank Stahl",
   "notes": "Gebrauchte Stahl-Werkbank direkt an einer verputzten Wand, Fensterlicht von links.",
   "lens_mm": 50,
-  "exposure": 0.5,
-  "exposure_adapt": 1.2,
+  "exposure": 0.2,
+  "exposure_adapt": 1.5,
   "look": "AgX - High Contrast",
   "finish": "photo",
   "world": {
