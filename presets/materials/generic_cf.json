@@ -42,5 +42,29 @@
     "specks": 0.012,
     "speck_mm": 0.12,
     "blotch": 0.05
+  },
+  "photo": {
+    "specular": 0.6,
+    "grain": {
+      "size_mm": 0.15,
+      "strength": 0.85,
+      "height": 1.0
+    },
+    "top_lines": {
+      "depth_mm": 0.1,
+      "width": 0.7,
+      "albedo": 0.2,
+      "tilt": 0.08,
+      "melt": 0.9
+    },
+    "fibres": {
+      "density": 0.1,
+      "brightness": 1.8
+    },
+    "layer_var": {
+      "rough": 0.12,
+      "albedo": 0.05,
+      "bump": 0.4
+    }
   }
 }

@@ -207,7 +207,7 @@ class ShopSettings(QGroupBox):
         self.shop = shop
         f = QFormLayout(self)
         hint = QLabel("Jedes Teil wird in allen gewählten Szenen und Farben fotografiert, wie mit einer Vollformat-Kamera "
-                      "(35–75 mm). Je Szene haben alle Farben dieselbe Perspektive. "
+                      "(50–75 mm). Je Szene haben alle Farben dieselbe Perspektive. "
                       "Starten: beim Auftrag „Shop-Fotos“ wählen. Die fertigen JPEGs liegen im Ordner „Shop“ des Teils.")
         hint.setWordWrap(True)
         hint.setObjectName("pagesub")

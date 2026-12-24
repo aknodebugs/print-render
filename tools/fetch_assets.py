@@ -31,9 +31,7 @@ TEXTURES = {
     "painted_concrete": "2k",      # Wand dunkel/grau
     "plywood": "8k",               # Werkbank-Platte Multiplex
     "concrete_wall_006": "2k",     # Werkstattwand
-    "worn_asphalt": "8k",          # Strasse/Parkplatz (Supermoto)
-    "brown_mud_dry": "8k",         # trockener Waldboden mit Steinchen (Enduro)
-    "concrete_floor_worn_001": "8k",   # Betonboden (Tageslicht, Hallenboden)
+    "concrete_floor_worn_001": "8k",   # Betonboden, eingefärbt als Stahl-Werkbank
 }
 HDRIS = {
     "studio_small_08": "2k",
@@ -43,10 +41,7 @@ HDRIS = {
     "wooden_lounge": "2k",
     "autoshop_01": "2k",           # Werkstatt
     "garage": "2k",
-    "suburban_parking_area": "4k",     # Parkplatz in der Dämmerung
-    "misty_pines": "4k",               # Kiefernwald, bedeckt
-    "rural_asphalt_road": "4k",        # Sonne mit Wolken
-    "machine_shop_02": "4k",           # Maschinenhalle
+    "machine_shop_02": "4k",           # Maschinenhalle (nur als Licht für die Werkbank)
 }
 MODELS = {
     "potted_plant_04": "2k",

@@ -1,0 +1,96 @@
+{
+  "label": "Shop: Werkbank Stahl",
+  "notes": "Gebrauchte Stahl-Werkbank direkt an einer verputzten Wand, Fensterlicht von links.",
+  "lens_mm": 50,
+  "exposure": 0.5,
+  "exposure_adapt": 1.2,
+  "look": "AgX - High Contrast",
+  "finish": "photo",
+  "world": {
+    "hdri": "machine_shop_02",
+    "strength": 0.25,
+    "rotation": 90,
+    "follow": true,
+    "saturation": 0.35
+  },
+  "lights": [
+    {
+      "name": "fenster",
+      "direction": [
+        -1.25,
+        0.3,
+        0.8
+      ],
+      "power": 30,
+      "size": 0.7,
+      "size_y": 1.05,
+      "colour": "#FFFAF3"
+    },
+    {
+      "name": "reflektor",
+      "direction": [
+        0.9,
+        -1.0,
+        0.5
+      ],
+      "power": 2.5,
+      "size": 1.8,
+      "colour": "#FFFFFF"
+    }
+  ],
+  "environment": {
+    "type": "desk",
+    "desk": "steel",
+    "mat": null,
+    "wall": "#BCC1C8",
+    "wall_texture": "beige_wall_001",
+    "wall_distance": 0.22,
+    "grime": 0.6,
+    "coat": 0.0,
+    "decor": [],
+    "desk_size_m": 0.9,
+    "micro": 0.0,
+    "antitile": true,
+    "dust": 0.5,
+    "bump": 0.25,
+    "tint": [
+      2.45,
+      2.45,
+      2.45
+    ]
+  },
+  "dof": {
+    "real": true,
+    "fstop": 2.8
+  },
+  "frame_margin": 1.6,
+  "frame_shift": 0.0,
+  "framing": {
+    "roll": 0.4,
+    "offset": [
+      0.02,
+      -0.06
+    ]
+  },
+  "variation": {
+    "enabled": false
+  },
+  "camera": {
+    "vignette": 0.35,
+    "grain": 0.012,
+    "dispersion": 0
+  },
+  "post": {
+    "bloom": 0.1,
+    "grain": 0.011,
+    "aberration_px": 0.8,
+    "sharpen": 0.6
+  },
+  "shop": {
+    "slug": "werkbank",
+    "view": "three_quarter",
+    "extra": [],
+    "azimuth": -28,
+    "elevation": 18
+  }
+}

@@ -17,6 +17,7 @@ from mathutils import Matrix, Vector
 
 from . import arrange as arr
 from . import blender_build as bb
+from .blender_materials import apply_finish
 from .moods import view_direction
 from .scene import _corners, build_mood, clear_rig
 
@@ -200,6 +201,7 @@ def render_turntable(objs, mood: dict, layout: str, fmt: str, quality: str, out_
     pivot.location = (target.x, target.y, 0.0)
     # Raum und Teil stehen still, nur die Kamera fährt (wie ein Kameramann um den Tisch).
     # Die Rückwand steht hinter der Mitte des Kamerabogens.
+    apply_finish(objs, mood.get("finish"))
     rig = build_mood(_video_mood(mood), lo, hi)
     rig.rotation_euler = (0, 0, math.radians(start_azimuth))
     from . import assets

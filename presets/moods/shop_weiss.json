@@ -2,7 +2,7 @@
   "label": "Shop: Weiß (Freisteller)",
   "notes": "Hauptbild für Shop und Google: Teil auf reinem Weiß (255) mit weichem Bodenschatten. Große Softboxen links/rechts, Streiflicht für die Schichtlinien.",
   "lens_mm": 75,
-  "exposure": 0.1,
+  "exposure": -0.2,
   "world": {
     "hdri": "studio_small_08",
     "strength": 0.12,
@@ -132,7 +132,7 @@
   },
   "part_light_adapt": true,
   "view_transform": "Khronos PBR Neutral",
-  "exposure_adapt": 1.1,
+  "exposure_adapt": 0.5,
   "frame_shift": 0.0,
   "framing": {
     "roll": 0.0,
@@ -140,5 +140,6 @@
       0,
       0
     ]
-  }
+  },
+  "finish": "photo"
 }

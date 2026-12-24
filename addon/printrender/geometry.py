@@ -60,6 +60,8 @@ class MeshData:
     vert_edge: np.ndarray | None = None    # (V,) float32: -1 … 0 (Bahnmitte) … 1, quer zur Bahn
     vert_support: np.ndarray | None = None  # (V,) float32: 0 … 1 Kontakt mit (entferntem) Support
     vert_bead: np.ndarray | None = None    # (V,) float32: Zufallswert je Bahn (0..1)
+    vert_turn: np.ndarray | None = None    # (V,) float32: 1 an Kehren und Enden der Deckschicht-Linien, sonst 0
+    vert_line: np.ndarray | None = None    # (V,) float32: Zufallswert je gerader Linie (Zickzack: jede Linie eigen)
 
     @property
     def n_verts(self) -> int:
@@ -207,6 +209,10 @@ def sweep_paths(paths: list[ToolPath], k: int = 8, default_width: float = 0.42,
     prv[first] = 0.0
     nxt = np.where(last[:, None], prv, nxt)
     prv = np.where(first[:, None], nxt, prv)
+    # Eine Füllung (Zickzack) ist eine einzige Bahn: an jeder Kehre beginnt eine neue Linie
+    turn = np.sum(prv * nxt, axis=1) < 0.7
+    line_id = np.cumsum(first | turn) - 1
+    turn = (turn | first | last) & (meta_a[PID, 1] == FEATURE_IDS["Top surface"])
 
     # Tangente über ein Bahnlängen-Fenster: Punkt vor s-δ bis Punkt nach s+δ (je Bahn).
     # Bei normalen Segmentlängen (> δ) ist das exakt die Winkelhalbierende der Nachbarsegmente.
@@ -306,6 +312,8 @@ def sweep_paths(paths: list[ToolPath], k: int = 8, default_width: float = 0.42,
     bead_rng = np.random.default_rng(seed + 101)
     bead_val = bead_rng.random(int(PID.max()) + 1 if len(PID) else 1).astype(np.float32)
     bead = np.repeat(bead_val[PID][:, None], k, axis=1)
+    line_val = np.random.default_rng(seed + 202).random(int(line_id.max()) + 1).astype(np.float32)
+    line = np.repeat(line_val[line_id][:, None], k, axis=1)
 
     # Mantel-Quads zwischen Ring i und i+1 (nur innerhalb einer Bahn)
     i_seg = np.nonzero(~last)[0]                       # Ringe mit Nachfolger
@@ -341,5 +349,7 @@ def sweep_paths(paths: list[ToolPath], k: int = 8, default_width: float = 0.42,
         vert_plate=plate.ravel(),
         vert_edge=edge.ravel(),
         vert_bead=bead.ravel(),
+        vert_line=line.ravel(),
+        vert_turn=np.repeat(turn.astype(np.float32), k),
         vert_support=None if sup is None else sup.ravel(),
     )

@@ -79,7 +79,14 @@ SCHEMA: dict = {
     "edge_round_mm": (0.0, 2.0),
     # Bahnquerschnitt: exponent 2 = rund … 8 = fast eckig; overlap > 1 = flachere Fugen
     "bead": {"exponent": (2.0, 10.0), "overlap": (1.0, 1.6)},
+    # Bahnen auf Ober-/Unterseiten: Fuge (Stärke, Tiefe, Breite als Anteil der Bahn) und Unterschiede je Bahn
+    "seam_groove": (0.0, 1.0),
+    "bead_rough_jitter": (0.0, 1.0),
+    "top_lines": {"depth_mm": (0.0, 0.3), "width": (0.05, 1.0), "albedo": (0.0, 1.0), "tilt": (0.0, 0.5),
+                  "melt": (0.0, 1.0)},
 }
+# Foto-Finish: abweichende Werte für Produktfotos (Szene mit "finish": "photo")
+SCHEMA["photo"] = dict(SCHEMA)
 
 LIBRARY_FILE = PRESET_DIR.parent / "bambu_library.json"
 _library_cache: dict = {}
@@ -204,6 +211,13 @@ def load_preset(key: str, preset_dir: str | Path = PRESET_DIR, _seen: tuple = ()
     merged = _merge(base, {k: v for k, v in data.items() if k != "inherits"})
     merged["key"] = key
     return merged
+
+
+def with_finish(preset: dict, finish: str | None) -> dict:
+    """Preset mit den Werten eines Finish-Blocks (z. B. "photo") überschreiben."""
+    out = _merge(preset, preset.get(finish) or {}) if finish else copy.deepcopy(preset)
+    out.pop("photo", None)
+    return out
 
 
 def resolve_preset(fil: Filament, preset_dir: str | Path = PRESET_DIR,

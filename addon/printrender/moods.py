@@ -5,7 +5,7 @@ Moods liegen als ``presets/moods/<key>.json``:
 * ``environment``: ``{"type": "cyclorama", ...}`` (Studio-Hohlkehle) oder
   ``{"type": "desk", "desk": "oak|walnut|white|black", "mat": "#hex"|null, "wall": "#hex",
   "decor": [{"type": "plant|books|mug|monitor|led", "pos": [x, y], "rot": grad, ...}]}``
-  ``{"type": "ground", "ground": "worn_asphalt", "relief_m": 0.004}`` (Boden-Scan mit Relief, HDRI als
+  ``{"type": "ground", "ground": "concrete_floor_worn_001", "relief_m": 0.004}`` (Boden-Scan mit Relief, HDRI als
   Hintergrund; mit ``world.follow`` dreht die Umgebung mit der Kamera mit) oder
   ``{"type": "white"}`` (Freisteller auf reinem Weiss, ``post.white``)
 * ``lights``: Produktlicht relativ zur Teilgrösse (Richtung, Leistungsfaktor, Grössenfaktor)
@@ -127,7 +127,7 @@ _LIGHT_KEYS = {"desk", "name", "direction", "power", "size", "size_y", "spread",
 _ROOM_KEYS = {"name", "location", "target", "power", "size", "size_y", "spread", "colour"}
 _TOP_KEYS = {"label", "notes", "environment", "world", "lights", "part_lights", "post", "room_lights", "desk_lights", "exposure", "look",
              "lens_mm", "zoom_mm", "dof", "accent", "light_gain", "frame_margin", "frame_shift", "camera", "variation",
-             "view_transform", "part_light_adapt", "exposure_adapt", "framing", "shop"}
+             "view_transform", "part_light_adapt", "exposure_adapt", "framing", "shop", "finish"}
 
 
 def _check_colour(c, where):
@@ -175,6 +175,8 @@ def load_mood(key: str, mood_dir: str | Path = MOOD_DIR) -> dict:
     for i, d in enumerate(env.get("decor", [])):
         if d.get("type") not in ("plant", "books", "mug", "monitor", "led", "model"):
             raise PresetError(f"{f.name}: Deko {i}: Typ '{d.get('type')}' unbekannt")
+    if m.get("finish") not in (None, "photo"):
+        raise PresetError(f"{f.name}: 'finish' muss 'photo' sein")
     sh = m.get("shop")
     if sh is not None and (not sh.get("slug") or any(v not in VIEWS for v in [sh.get("view")] + sh.get("extra", []))):
         raise PresetError(f"{f.name}: 'shop' braucht 'slug' und bekannte Ansichten in 'view'/'extra'")

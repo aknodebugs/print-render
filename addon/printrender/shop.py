@@ -5,7 +5,7 @@ Ergebnis je Teil:
     <Teil>/Shop/original/<szene>-<filament>/….png                 Originale ohne Kompression
 
 Welche Ansicht eine Szene bekommt, steht im Mood unter "shop":
-    {"slug": "asphalt", "view": "hero", "extra": [], "azimuth": -24, "elevation": 11}
+    {"slug": "werkbank", "view": "three_quarter", "extra": [], "azimuth": -28, "elevation": 18}
 Kamerastandort (azimuth/elevation) je Szene verschieden, wie bei echten Aufnahmen; "extra" (weitere Ansichten) wird nur für die erste Farbe gerendert.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from .materials import PresetError, find_filament
 from .moods import VIEWS, available_moods, load_mood, parse_formats
 
 DEFAULT = {
-    "scenes": ["shop_weiss", "shop_dunkel", "shop_asphalt", "shop_enduro", "shop_werkstatt", "shop_tageslicht"],
+    "scenes": ["shop_weiss", "shop_grau", "shop_schwarz", "shop_werkbank", "shop_werkbank_holz"],
     "variants": [{"name": "Schwarz", "filament": "ASA/Schwarz"},
                  {"name": "Orange", "filament": "ASA/#F75403"},
                  {"name": "Carbon", "filament": "ASA-CF/Schwarz"}],

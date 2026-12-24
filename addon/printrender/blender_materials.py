@@ -13,6 +13,7 @@ Aufbau (Principled BSDF):
 from __future__ import annotations
 
 import colorsys
+import json
 
 import bpy
 
@@ -440,12 +441,14 @@ def build_material(preset: dict, rgba: tuple, name: str,
     horiz.inputs["From Max"].default_value = 0.85
     groove = B.node("ShaderNodeMapRange", interpolation_type="SMOOTHERSTEP")
     B.link(edge_att, groove.inputs["Value"])
-    groove.inputs["From Min"].default_value = 0.55
+    tl = {"depth_mm": 0.025, "width": 0.45, "albedo": 0.0, "tilt": 0.0, "melt": 0.0}
+    tl.update(preset.get("top_lines") or {})
+    groove.inputs["From Min"].default_value = 1.0 - tl["width"]
     groove.inputs["From Max"].default_value = 1.0
     gh2 = B.math("MULTIPLY", B.math("MULTIPLY", groove.outputs["Result"], horiz.outputs["Result"]), -1.0)
     sb = B.node("ShaderNodeBump")
     sb.inputs["Strength"].default_value = preset.get("seam_groove", 0.9)
-    sb.inputs["Distance"].default_value = 0.025 * MM
+    sb.inputs["Distance"].default_value = tl["depth_mm"] * MM
     B.link(gh2, sb.inputs["Height"])
     if normal is not None:
         B.link(normal, sb.inputs["Normal"])
@@ -454,6 +457,26 @@ def build_material(preset: dict, rgba: tuple, name: str,
     jit = B.math("MULTIPLY", B.math("SUBTRACT", bead_att, 0.5), horiz.outputs["Result"])
     rough_j = B.math("ADD", bsdf_rough_src[0], B.math("MULTIPLY", jit, preset.get("bead_rough_jitter", 0.12)))
     B.link(rough_j, bsdf.inputs["Roughness"])
+    line_att = B.node("ShaderNodeAttribute", attribute_name="pr_line").outputs["Fac"] if tl["albedo"] or tl["tilt"] else None
+    if tl["albedo"] > 0:
+        jl = B.math("MULTIPLY", B.math("SUBTRACT", line_att, 0.5), horiz.outputs["Result"])
+        colour = B.mix_colour(1.0, colour, B.math("ADD", 1.0, B.math("MULTIPLY", jl, 2.0 * tl["albedo"])), blend="MULTIPLY")
+        rough_j = B.math("ADD", rough_j, B.math("MULTIPLY", jl, preset.get("bead_rough_jitter", 0.12)))
+        B.link(rough_j, bsdf.inputs["Roughness"])
+        B._set(bsdf.inputs["Base Color"], colour)
+    if tl["tilt"] > 0:                      # jede Linie liegt minimal schräg -> fängt das Licht anders als die Nachbarlinie
+        toff = B.node("ShaderNodeCombineXYZ")
+        B.link(B.math("SUBTRACT", line_att, 0.5), toff.inputs["X"])
+        B.link(B.math("MULTIPLY", B.math("SINE", B.math("MULTIPLY", line_att, 40.0), 0.0), 0.5), toff.inputs["Y"])
+        tsc = B.node("ShaderNodeVectorMath", operation="SCALE")
+        B.link(toff.outputs[0], tsc.inputs[0])
+        B.link(B.math("MULTIPLY", horiz.outputs["Result"], 2.0 * tl["tilt"]), tsc.inputs["Scale"])
+        tadd = B.node("ShaderNodeVectorMath", operation="ADD")
+        B.link(normal, tadd.inputs[0])
+        B.link(tsc.outputs[0], tadd.inputs[1])
+        tnm = B.node("ShaderNodeVectorMath", operation="NORMALIZE")
+        B.link(tadd.outputs[0], tnm.inputs[0])
+        normal = tnm.outputs[0]
     # Support-Abdruck: feine Interface-Riefen (ca. 0,5 mm), ausgerissene Fasern, Krater
     sw = B.node("ShaderNodeTexWave", wave_type="BANDS")
     sw.inputs["Scale"].default_value = 1.0 / (0.5 * MM)
@@ -486,6 +509,19 @@ def build_material(preset: dict, rgba: tuple, name: str,
         if normal is not None:
             B.link(normal, bev.inputs["Normal"])
         normal = bev.outputs["Normal"]
+    if tl["melt"] > 0:
+        # An den Kehren läuft der Kunststoff mit der Aussenbahn zusammen: dort zur Oberseite hin glätten,
+        # sonst blitzt jedes Linienende einzeln auf und die Kante sieht wie eine gestrichelte Naht aus.
+        up = B.node("ShaderNodeVectorTransform", vector_type="NORMAL", convert_from="OBJECT", convert_to="WORLD")
+        up.inputs[0].default_value = (0.0, 0.0, 1.0)
+        turn = B.node("ShaderNodeAttribute", attribute_name="pr_turn").outputs["Fac"]
+        mm = B.node("ShaderNodeMix", data_type="VECTOR")
+        B.link(B.math("MULTIPLY", turn, tl["melt"]), mm.inputs[0])
+        B.link(normal, mm.inputs[4])
+        B.link(up.outputs[0], mm.inputs[5])
+        mn = B.node("ShaderNodeVectorMath", operation="NORMALIZE")
+        B.link(mm.outputs[1], mn.inputs[0])
+        normal = mn.outputs[0]
     if normal is not None:
         B.link(normal, bsdf.inputs["Normal"])
 
@@ -504,4 +540,27 @@ def build_material(preset: dict, rgba: tuple, name: str,
         bsdf.inputs["Subsurface Radius"].default_value = tuple(0.35 + 0.65 * (c ** 0.5) for c in base)
 
     mat["pr_preset"] = preset.get("key", "")
+    mat["pr_source"] = json.dumps({"preset": preset, "colours": [list(c) for c in (colours or [rgba])], "kind": colour_kind})
     return mat
+
+
+def apply_finish(objs, finish: str | None) -> None:
+    """Druckmaterial der Teile auf das Finish der Szene umstellen (None = normal). Wechselt nur, wenn nötig."""
+    from .materials import with_finish
+    done = {}
+    for o in objs or []:
+        for slot in getattr(o, "material_slots", []):
+            m = slot.material
+            if m is None or not m.get("pr_source") or m.get("pr_finish", "") == (finish or ""):
+                continue
+            if m.name not in done:
+                src = json.loads(m["pr_source"])
+                cols = [tuple(c) for c in src["colours"]]
+                new = build_material(with_finish(src["preset"], finish), cols[0], m.name, cols, src["kind"])
+                for k in ("pr_lum", "pr_colour_name"):
+                    if k in m:
+                        new[k] = m[k]
+                new["pr_source"] = m["pr_source"]
+                new["pr_finish"] = finish or ""
+                done[m.name] = new
+            slot.material = done[m.name]

@@ -21,7 +21,7 @@ from mathutils import Matrix
 
 from . import arrange as arr
 from . import blender_build as bb
-from .blender_materials import srgb_to_linear
+from .blender_materials import apply_finish, srgb_to_linear
 from .moods import LAYOUT_LABELS, View, resolution, view_direction
 from .threemf import parse_hex_colour
 
@@ -82,6 +82,7 @@ def build_mood(mood: dict, lo: Vector, hi: Vector, objs=None) -> bpy.types.Objec
     size = max((hi - lo).length, 0.01)
     centre = (lo + hi) / 2
     radius = max(hi.x - lo.x, hi.y - lo.y) / 2
+    apply_finish(objs, mood.get("finish"))
     rig = bpy.data.objects.new("mood_rig", None)
     rig.location = (centre.x, centre.y, 0.0)
     sc.collection.objects.link(rig)

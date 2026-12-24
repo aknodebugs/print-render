@@ -21,5 +21,20 @@
     "size_mm": 0.25,
     "aspect": 4.0
   },
-  "fibres": null
+  "fibres": null,
+  "photo": {
+    "top_lines": {
+      "depth_mm": 0.08,
+      "width": 0.55,
+      "albedo": 0.06,
+      "tilt": 0.05,
+      "melt": 0.9
+    },
+    "bead_rough_jitter": 0.2,
+    "layer_var": {
+      "rough": 0.18,
+      "albedo": 0.08,
+      "bump": 0.5
+    }
+  }
 }

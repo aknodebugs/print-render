@@ -1,0 +1,79 @@
+{
+  "label": "Shop: Grau (einfarbig)",
+  "notes": "Hellgrauer Papierhintergrund ohne Kante, grosse Softbox von links.",
+  "lens_mm": 75,
+  "exposure": 0.3,
+  "exposure_adapt": 1.2,
+  "look": "AgX - High Contrast",
+  "finish": "photo",
+  "world": {
+    "hdri": "studio_small_08",
+    "strength": 0.22,
+    "rotation": 0,
+    "follow": true
+  },
+  "lights": [
+    {
+      "name": "fenster",
+      "direction": [
+        -1.0,
+        0.1,
+        1.5
+      ],
+      "power": 20,
+      "size": 2.0,
+      "size_y": 3.0,
+      "colour": "#FFFAF3"
+    },
+    {
+      "name": "reflektor",
+      "direction": [
+        0.9,
+        -1.0,
+        0.5
+      ],
+      "power": 3,
+      "size": 1.8,
+      "colour": "#FFFFFF"
+    }
+  ],
+  "environment": {
+    "type": "cyclorama",
+    "colour": "#B9BABC",
+    "roughness": 0.8
+  },
+  "dof": {
+    "real": true,
+    "fstop": 2.8
+  },
+  "frame_margin": 1.45,
+  "frame_shift": 0.0,
+  "framing": {
+    "roll": 0.0,
+    "offset": [
+      0.02,
+      -0.04
+    ]
+  },
+  "variation": {
+    "enabled": false
+  },
+  "camera": {
+    "vignette": 0.35,
+    "grain": 0.012,
+    "dispersion": 0
+  },
+  "post": {
+    "bloom": 0.1,
+    "grain": 0.011,
+    "aberration_px": 0.8,
+    "sharpen": 0.6
+  },
+  "shop": {
+    "slug": "grau",
+    "view": "three_quarter",
+    "extra": [],
+    "azimuth": -28,
+    "elevation": 18
+  }
+}

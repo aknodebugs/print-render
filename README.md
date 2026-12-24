@@ -106,17 +106,19 @@ Schärfentiefe automatisch: das ganze Teil scharf, der Hintergrund weich. Kamera
 Vignette, Farbsäume, Sensorkorn (`"camera"` im Mood, 0 = aus).
 
 ### Shop-Fotos (`--shop-set`)
-Produktbilder für einen Online-Shop: jedes Teil in sechs Szenen und bis zu vier Farben, je Szene immer dieselbe
+Produktbilder für einen Online-Shop: jedes Teil in fünf Szenen und bis zu vier Farben, je Szene immer dieselbe
 Perspektive. Im Studio: Auftrag „Shop-Fotos“, Szenen/Farben/Formate unter „Render-Einstellungen“.
 
 | Szene | Aufbau | Objektiv |
 |---|---|---|
 | `shop_weiss` | reines Weiss (255) mit weichem Schatten | 75 mm |
-| `shop_dunkel` | dunkler Beton, Fensterlicht | 75 mm |
-| `shop_asphalt` | rauer Asphalt, Parkplatz in der Dämmerung | 50 mm |
-| `shop_enduro` | trockener Waldboden, Nebelwald | 35 mm |
-| `shop_werkstatt` | Stahltisch in der Maschinenhalle | 50 mm |
-| `shop_tageslicht` | Beton in der Sonne | 50 mm |
+| `shop_grau` | hellgrauer Papierhintergrund ohne Kante | 75 mm |
+| `shop_schwarz` | schwarzer Papierhintergrund ohne Kante | 75 mm |
+| `shop_werkbank` | Stahl-Werkbank vor verputzter Wand, Fensterlicht | 50 mm |
+| `shop_werkbank_holz` | Holz-Werkbank vor Betonwand, Fensterlicht | 50 mm |
+
+Alle Shop-Szenen nutzen das Foto-Finish (`"finish": "photo"`): der Block `photo` im Material-Preset überschreibt dort
+Korn, Glanz und Bahnstruktur (nach Fotos echter Drucke abgestimmt). Andere Szenen behalten das normale Material.
 
 Alle Szenen rechnen eine echte Vollformat-Kamera nach (`"dof": {"real": true, "fstop": 2.8}`): Fokus auf der
 Vorderkante, Blende fest f/2.8, Naheinstellgrenze 35 cm, 1:1 und 4:5 als Zuschnitt aus 36 × 24 mm.

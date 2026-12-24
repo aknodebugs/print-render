@@ -624,7 +624,7 @@ def build_ground(rig, cfg: dict, radius: float, resolve_colour):
     """Boden im Freien oder in der Halle: Scan mit echtem Relief rund ums Teil, flach bis zum Horizont;
     dahinter die HDRI-Umgebung. Das Teil liegt auf den höchsten Steinen auf (relief_top)."""
     from . import assets
-    tex = cfg.get("ground", "worn_asphalt")
+    tex = cfg.get("ground", "concrete_floor_worn_001")
     fade = (max(0.5, radius * 5.0), max(1.1, radius * 10.0))
     m = assets.scan_material(tex, f"ground_{tex}", tint=tuple(cfg["tint"]) if cfg.get("tint") else None,
                              roughness_scale=cfg.get("roughness_scale", 1.0), bump=cfg.get("bump", 1.0),

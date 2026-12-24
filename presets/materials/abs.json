@@ -6,5 +6,19 @@
   "specular": 0.5,
   "subsurface": 0.05,
   "subsurface_radius_mm": 0.4,
-  "roughness_variation": 0.07
+  "roughness_variation": 0.07,
+  "photo": {
+    "roughness": 0.42,
+    "specular": 0.5,
+    "micro_bump": {
+      "strength": 0.4,
+      "size_mm": 0.2,
+      "aspect": 3.0
+    },
+    "grain": {
+      "size_mm": 0.12,
+      "strength": 0.35,
+      "height": 0.5
+    }
+  }
 }

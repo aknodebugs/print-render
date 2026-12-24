@@ -79,7 +79,8 @@ def mesh_from_data(name: str, m: MeshData, offset_mm: np.ndarray, tool_to_slot: 
     if m.vert_plate is not None and len(m.vert_plate) == m.n_verts:
         pl = me.attributes.new("pr_plate", "FLOAT", "POINT")
         pl.data.foreach_set("value", m.vert_plate)
-    for an, arr in (("pr_edge", m.vert_edge), ("pr_bead", m.vert_bead), ("pr_support", m.vert_support)):
+    for an, arr in (("pr_edge", m.vert_edge), ("pr_bead", m.vert_bead), ("pr_line", m.vert_line), ("pr_turn", m.vert_turn),
+                    ("pr_support", m.vert_support)):
         if arr is not None and len(arr) == m.n_verts:
             at = me.attributes.new(an, "FLOAT", "POINT")
             at.data.foreach_set("value", arr)

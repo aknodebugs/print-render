@@ -44,5 +44,31 @@
     "specks": 0.035,
     "speck_mm": 0.15,
     "blotch": 0.18
+  },
+  "photo": {
+    "roughness": 0.42,
+    "specular": 0.75,
+    "colour": {
+      "value": 0.32
+    },
+    "grain": {
+      "size_mm": 0.15,
+      "strength": 0.9,
+      "height": 1.2
+    },
+    "fibres": {
+      "density": 0.12,
+      "brightness": 2.0
+    },
+    "micro_bump": {
+      "strength": 0.7,
+      "size_mm": 0.35,
+      "aspect": 1.6
+    },
+    "layer_var": {
+      "rough": 0.14,
+      "albedo": 0.05,
+      "bump": 0.5
+    }
   }
 }
