@@ -32,6 +32,7 @@ TEXTURES = {
     "plywood": "8k",               # Werkbank-Platte Multiplex
     "concrete_wall_006": "2k",     # Werkstattwand
     "concrete_floor_worn_001": "8k",   # Betonboden, eingefärbt als Stahl-Werkbank
+    "raw_wooden_floor_01": "16k",  # Holz-Werkbank: rohe, benutzte Bretter (Äste, Nagellöcher, Farbspritzer)
 }
 HDRIS = {
     "studio_small_08": "2k",

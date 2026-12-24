@@ -19,7 +19,7 @@ Spezifikation und Arbeitsanweisungen: siehe CLAUDE.md.
 ```
 python tools/fetch_assets.py
 ```
-lädt die CC0-Assets von Poly Haven (Holz-, Leder-, Wand-Scans, 5 HDRIs, 8 Modelle; 480 MB) nach
+lädt die CC0-Assets von Poly Haven (Holz-, Leder-, Boden- und Wand-Scans, HDRIs, Modelle; 1,5 GB) nach
 `assets/polyhaven/`. Danach läuft alles offline. Ohne Assets fällt die Szene auf prozedurale
 Materialien zurück (deutlich weniger realistisch).
 
@@ -115,7 +115,7 @@ Perspektive. Im Studio: Auftrag „Shop-Fotos“, Szenen/Farben/Formate unter �
 | `shop_grau` | hellgrauer, gebrauchter Boden (echter Scan mit Kratzern und Staub, ohne Farbe) | 75 mm |
 | `shop_schwarz` | derselbe Boden in Schwarz | 75 mm |
 | `shop_werkbank` | Stahl-Werkbank vor verputzter Wand, Fensterlicht | 50 mm |
-| `shop_werkbank_holz` | Holz-Werkbank vor Betonwand, Fensterlicht | 50 mm |
+| `shop_werkbank_holz` | Werkbank aus rohen, benutzten Brettern (Scan mit Relief) vor Betonwand, Fensterlicht | 50 mm |
 
 Alle Shop-Szenen nutzen das Foto-Finish (`"finish": "photo"`): der Block `photo` im Material-Preset überschreibt dort
 Korn, Glanz und Bahnstruktur (nach Fotos echter Drucke abgestimmt). Andere Szenen behalten das normale Material.

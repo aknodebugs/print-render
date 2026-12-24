@@ -1,6 +1,6 @@
 {
   "label": "Shop: Werkbank Holz",
-  "notes": "Gebrauchte Holz-Werkbank, dahinter eine Betonwand, Fensterlicht von links.",
+  "notes": "Rohe, benutzte Bretter (echter Scan, Fugen und Risse als Relief), dahinter eine Betonwand, Fensterlicht von links.",
   "lens_mm": 50,
   "exposure": 0.05,
   "exposure_adapt": 1.65,
@@ -8,22 +8,22 @@
   "finish": "photo",
   "world": {
     "hdri": "machine_shop_02",
-    "strength": 0.25,
+    "strength": 0.35,
     "rotation": 90,
     "follow": true,
-    "saturation": 0.35
+    "saturation": 0.4
   },
   "lights": [
     {
       "name": "fenster",
       "direction": [
-        -1.25,
-        0.3,
+        -1.3,
+        0.2,
         0.8
       ],
-      "power": 30,
-      "size": 0.7,
-      "size_y": 1.05,
+      "power": 26,
+      "size": 1.1,
+      "size_y": 1.6,
       "colour": "#FFFAF3"
     },
     {
@@ -40,23 +40,41 @@
   ],
   "environment": {
     "type": "desk",
-    "desk": "light",
+    "desk": "planks",
     "mat": null,
-    "wall": "#A6ACB4",
-    "wall_texture": "concrete_wall_006",
-    "wall_distance": 0.25,
-    "grime": 0.6,
+    "wall": "#B9B6AE",
+    "wall_texture": "concrete_floor_worn_001",
+    "wall_distance": 0.42,
+    "grime": 0.0,
     "coat": 0.0,
     "decor": [],
-    "desk_size_m": 0.6,
-    "desk_min_size_m": 0.6,
-    "micro": 0.4,
-    "bump": 0.6,
-    "dust": 0.6,
+    "desk_size_m": 1.3,
+    "desk_min_size_m": 0.9,
+    "micro": 0.12,
+    "bump": 0.5,
+    "dust": 0.35,
     "tint": [
-      0.75,
-      0.72,
+      0.46,
+      0.475,
+      0.46
+    ],
+    "antitile": false,
+    "relief_m": 0.016,
+    "relief_top": 0.62,
+    "desk_offset": [
+      0.3,
       0.7
+    ],
+    "rotate_deg": 1,
+    "wall_micro": 0.12,
+    "wall_bump": 0.2,
+    "saturation": 0.92,
+    "relief_flat": true,
+    "wall_saturation": 0.35,
+    "wall_tint": [
+      3.227,
+      3.102,
+      3.234
     ]
   },
   "dof": {

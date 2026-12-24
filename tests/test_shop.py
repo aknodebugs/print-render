@@ -64,6 +64,13 @@ def test_shop_scenes_are_plain_or_a_workbench_with_a_wall():
         assert not env.get("decor"), k
 
 
+def test_wooden_workbench_is_a_scan_of_real_boards():
+    """Kein Dekor-Laminat: Bretter mit Fugen als echtes Relief; ohne Überblendung, sonst doppelte Fugen."""
+    env = moods.load_mood("shop_werkbank_holz")["environment"]
+    assert env["desk"] == "planks" and env["relief_m"] > 0 and env["relief_flat"] and env["antitile"] is False
+    assert env["wall_micro"] < 0.3 and env["wall_bump"] < 0.6
+
+
 def test_photo_finish_only_in_shop_scenes():
     from printrender.materials import load_preset, with_finish
     for k in moods.available_moods():

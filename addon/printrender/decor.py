@@ -307,6 +307,8 @@ SCAN_DESKS = {
     # schwarz gebeizte Massivholz-Tischplatte: Bretter, Bogenmaserung, Poren (1,5 m, 8K = 0,18 mm/px)
     "black_table": ("wood_table_001", (0.3, 0.3, 0.32), 1.2, 0),
     "workbench": ("plywood", (0.7, 0.66, 0.62), 1.1, 0),   # Multiplex-Werkbankplatte, benutzt
+    # rohe, benutzte Bretter mit Fugen, Ästen, Nagellöchern und Farbspritzern (echte Werkbank)
+    "planks": ("raw_wooden_floor_01", None, 1.0, 90),
     # gebrauchte Stahlplatte: Kratzer, Scheuerstellen und Glanzwechsel kommen aus dem Betonboden-Scan
     "steel": ("concrete_floor_worn_001", (2.6, 2.55, 2.5), 0.62, 20),
 }
@@ -568,8 +570,13 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
     scan = SCAN_DESKS.get(kind)
     desk = None
     if scan:
-        desk = assets.scan_material(scan[0], f"desk_{kind}", tint=tuple(cfg["tint"]) if cfg.get("tint") else scan[1], roughness_scale=scan[2],
-                                    rotate_deg=scan[3], antitile=cfg.get("antitile", True),
+        desk = assets.scan_material(scan[0], f"desk_{kind}", tint=tuple(cfg["tint"]) if cfg.get("tint") else scan[1], roughness_scale=cfg.get("roughness_scale", scan[2]),
+                                    rotate_deg=scan[3] + cfg.get("rotate_deg", 0.0),
+                                    offset=tuple(cfg.get("desk_offset", (0.0, 0.0))),
+                                    saturation=cfg.get("saturation", 1.0),
+                                    relief=cfg.get("relief_m", 0.0), relief_top=cfg.get("relief_top", 0.85),
+                                    relief_flat=cfg.get("relief_flat", False),
+                                    antitile=cfg.get("antitile", True),
                                     grime=cfg.get("grime", 0.0), dust=cfg.get("dust", 1.0),
                                     micro=cfg.get("micro", 1.0), coat=cfg.get("coat", 0.0),
                                     coat_roughness=cfg.get("coat_roughness", 0.18),
@@ -608,9 +615,12 @@ def build_desk(rig, cfg: dict, radius: float, resolve_colour):
         _decor(rig, cfg, radius, resolve_colour, wall_y)
         return wall_y
     wall_lin = resolve_colour(cfg.get("wall", "#D9D4CC"))
-    # glatt gestrichene Wand (Scan), mit der Wandfarbe eingefärbt (Albedo des Scans ~0,75)
+    # glatt gestrichene Wand (Scan), mit der Wandfarbe eingefärbt (Albedo des Scans ~0,75);
+    # wall_tint: direkter Farbfaktor für dunkle Scans (z. B. Beton), darf über 1 liegen
     wm = assets.scan_material(cfg.get("wall_texture", "beige_wall_001"), "wall",
-                              tint=tuple(min(1.0, c / 0.75) for c in wall_lin), bump=0.6)
+                              tint=tuple(cfg.get("wall_tint") or (min(1.0, c / 0.75) for c in wall_lin)),
+                              saturation=cfg.get("wall_saturation", 1.0), bump=cfg.get("wall_bump", 0.6),
+                              micro=cfg.get("wall_micro", 1.0))
     wm = wm or _textured("wall", wall_lin, 0.9, 60.0, 0.05)
     me = bpy.data.meshes.new("wall")
     me.from_pydata([(-s, 0, -mat_t), (s, 0, -mat_t), (s, 0, 2.0), (-s, 0, 2.0)], [], [(0, 1, 2, 3)])

@@ -20,10 +20,12 @@ TEXTURE_SIZE_M = {
     "beige_wall_001": 3.0, "white_rough_plaster": 1.0, "painted_concrete": 2.0,
     "plywood": 0.5, "concrete_wall_006": 2.0,      # echte Scan-Grösse laut Poly Haven
     "worn_asphalt": 2.0, "brown_mud_dry": 1.3, "concrete_floor_worn_001": 3.0,
+    "raw_wooden_floor_01": 2.0,
 }
 
 # Faserrichtung der Holz-Scans im Mapping-Raum (x/y der Box-Projektion von oben; im Bild gedreht)
-GRAIN_AXIS = {"wood_table_001": "u", "dark_wood": "v", "kitchen_wood": "u", "plywood": "v"}
+GRAIN_AXIS = {"wood_table_001": "u", "dark_wood": "v", "kitchen_wood": "u", "plywood": "v",
+              "raw_wooden_floor_01": "v"}
 
 
 def available() -> bool:
@@ -75,9 +77,11 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
                   coat: float = 0.0, coat_roughness: float = 0.18, rough_range=(0.22, 0.62),
                   displace: float = 0.0, displace_fade=None, detail_fade=None,
                   coat_detail: float = 0.0, relief: float = 0.0, relief_top: float = 0.85,
-                  metallic: float = 0.0, saturation: float = 1.0):
+                  metallic: float = 0.0, saturation: float = 1.0, offset=(0.0, 0.0),
+                  relief_flat: bool = False):
     """Material aus Scan-Texturen (Farbe, Rauheit, Normal), Projektion über Objektkoordinaten
     in echter Grösse. tint: lineare RGB-Multiplikation (z. B. Wand umfärben).
+    offset: Verschiebung des Scans in Kachelbreiten (welche Stelle der Platte unter dem Teil liegt).
     saturation: 0 = Scan ohne Farbe (Farbkleckse und Flecken werden grau, für einfarbige Hintergründe).
     antitile: zweite, gedrehte und verschobene Abtastung, per Rauschen eingeblendet -> keine sichtbare
     Kachelwiederholung bei kleinen Scans (Spiel-Look). grime: 0..1 Gebrauchsspuren (dunkle Flecken,
@@ -85,6 +89,8 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
     micro: prozedurale Mikrostruktur unter der Scan-Auflösung (Holzfasern/Poren, sonst feines Korn).
     relief: Höhe des gescannten Reliefs (Displacement-Karte) in m als echte Geometrie; relief_top: Höhenwert
     der Karte, der auf der Auflageebene liegt – das Teil liegt auf den höchsten Steinen auf, dazwischen ist Luft.
+    relief_flat: alles über relief_top ist eben (gehobelte Bretter), nur Fugen, Löcher und Risse sind vertieft –
+    sonst wird das Rauschen der 8-Bit-Höhenkarte (1 Stufe = 0,03 mm) zu einer sandigen Oberfläche.
     Ein 4K-Scan hat 0,15-0,5 mm pro Pixel; bei Nahaufnahmen wird er sonst mehrfach vergrössert und
     wirkt neben dem scharfen Teil matschig, wie unscharf hineinkopiert."""
     d = ROOT / "textures" / tex_id
@@ -100,6 +106,7 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
     s = 1.0 / (size_m or TEXTURE_SIZE_M.get(tex_id, 1.0))
     mp.inputs["Scale"].default_value = (s, s, s)
     mp.inputs["Rotation"].default_value = (0, 0, math.radians(rotate_deg))
+    mp.inputs["Location"].default_value = (offset[0], offset[1], 0)
     nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
 
     mask = None
@@ -126,6 +133,21 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         n.projection = "BOX"
         n.projection_blend = 0.2
         n.interpolation = "Linear"        # Cubic (B-Spline) zeichnet den Scan sichtbar weich
+        if relief_flat:
+            # nur von oben projizieren (gleiche Lage wie die Box-Projektion: u = -y, v = x): an den steilen
+            # Fugenwänden wechselt die Box-Projektion sonst auf die Seitenbilder -> helle Zacken in der Fuge
+            n.projection = "FLAT"
+            sp_ = nt.nodes.new("ShaderNodeSeparateXYZ")
+            nt.links.new(mapping.outputs["Vector"], sp_.inputs[0])
+            ng = nt.nodes.new("ShaderNodeMath")
+            ng.operation = "MULTIPLY"
+            ng.inputs[1].default_value = -1.0
+            nt.links.new(sp_.outputs["Y"], ng.inputs[0])
+            cb = nt.nodes.new("ShaderNodeCombineXYZ")
+            nt.links.new(ng.outputs[0], cb.inputs["X"])
+            nt.links.new(sp_.outputs["X"], cb.inputs["Y"])
+            nt.links.new(cb.outputs[0], n.inputs["Vector"])
+            return n
         nt.links.new(mapping.outputs["Vector"], n.inputs["Vector"])
         return n
 
@@ -340,6 +362,26 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
             nt.links.new(col, gm.inputs[6])
             nt.links.new(gr2.outputs["Result"], gm.inputs[7])
             col = gm.outputs[2]
+    hmap = next(iter(d.glob("disp.*")), None) if relief > 0 else None
+    height = tex(hmap, False).outputs["Color"] if hmap is not None else None
+    if height is not None and relief_flat:
+        # Fugen und Löcher: nach unten hin dunkel (Schmutz, kein Licht). Sonst wird die helle Farbe der
+        # Brettkante über die ganze Fugenwand gezogen und leuchtet als Streifen. Massgebend ist die echte
+        # Tiefe der verschobenen Fläche (Objekt-z); die Höhenkarte allein ist feiner als das Netz
+        zs = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(tc.outputs["Object"], zs.inputs[0])
+        gd = nt.nodes.new("ShaderNodeMapRange")
+        gd.inputs["From Min"].default_value = -0.0006
+        gd.inputs["From Max"].default_value = -0.00005
+        gd.inputs["To Min"].default_value = 0.05
+        nt.links.new(zs.outputs["Z"], gd.inputs["Value"])
+        gx = nt.nodes.new("ShaderNodeMix")
+        gx.data_type = "RGBA"
+        gx.blend_type = "MULTIPLY"
+        gx.inputs[0].default_value = 1.0
+        nt.links.new(col, gx.inputs[6])
+        nt.links.new(gd.outputs["Result"], gx.inputs[7])
+        col = gx.outputs[2]
     dust_fac = None
     if dust > 0:
         # Staub: wenige winzige helle Körnchen (nur jede ~20. Zelle), matt – fällt im Streiflicht auf
@@ -450,9 +492,15 @@ def scan_material(tex_id: str, name: str | None = None, tint=None, roughness_sca
         nt.links.new(wn.outputs["Fac"], wb.inputs["Height"])
         wave = wb.outputs["Normal"]
     b.inputs["Metallic"].default_value = metallic
-    hmap = next(iter(d.glob("disp.*")), None) if relief > 0 else None
-    if hmap is not None:
-        _displace(m, tex(hmap, False).outputs["Color"], relief, midlevel=relief_top, fade=displace_fade)
+    if height is not None:
+        h = height
+        if relief_flat:
+            cl = nt.nodes.new("ShaderNodeMath")
+            cl.operation = "MINIMUM"
+            cl.inputs[1].default_value = relief_top
+            nt.links.new(h, cl.inputs[0])
+            h = cl.outputs[0]
+        _displace(m, h, relief, midlevel=relief_top, fade=displace_fade)
     elif displace > 0 and micro_h is not None:
         # echtes Relief statt nur Schattierung: Poren, Fasern und Maserung werden Geometrie
         # (adaptive Unterteilung am Objekt, siehe decor.displaced_plane) und werfen eigene Mikroschatten
